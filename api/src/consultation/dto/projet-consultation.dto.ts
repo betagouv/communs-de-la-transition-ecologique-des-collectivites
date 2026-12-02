@@ -206,7 +206,9 @@ export class ProjetConsultationDto {
       "Régime de republication de la donnée d'origine, pour l'usage aval : `ouvert` (open data, republiable), " +
       "`public_sans_licence` (publique, sans licence de réutilisation explicite), `interne` (réservée aux services " +
       "de l'État : à ne pas republier hors de l'État). Les lignes `interne` ne sont servies qu'aux services habilités " +
-      "(scope `interne_etat`) ; les autres clés ne reçoivent que `ouvert` et `public_sans_licence`.",
+      "(scope `interne_etat`) ; les autres clés ne reçoivent que `ouvert` et `public_sans_licence`. Les lignes " +
+      "`bloque` (conservées dans la base, droit de redistribution non établi) ne sont servies à personne : cette " +
+      "valeur n'est donc jamais renvoyée.",
   })
   ouverture!: string;
 

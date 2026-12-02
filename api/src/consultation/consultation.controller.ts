@@ -43,6 +43,7 @@ const REGIME =
   "Seules les provenances dont le propriétaire a donné son accord sont servies : un projet dont une ligne vient " +
   "d'une autre provenance est exclu, des listes comme des agrégats. Les données internes à l'État (`ouverture` = " +
   "`interne`) ne sont servies qu'aux services habilités, sinon seules les données ouvertes ou publiques le sont. " +
+  "Les lignes de niveau `bloque` ne sont servies à personne, exports compris. " +
   "Le champ `ouverture` dit ce qui peut être republié.";
 
 const PROJET =

@@ -72,14 +72,19 @@ Distinct de `RESTRICTED_SOURCES` pour ne pas masquer à `/territoires` (TeT) ses
 
 Deux verrous indépendants, tous deux **fail-closed** (sans ligne `services`, aucun scope) :
 
-1. **Niveau d'ouverture.** Par défaut, un appelant ne reçoit que les lignes `ouvert` et
-   `public_sans_licence`. Les lignes `interne` (CRTE, Fonds Vert et DGCL internes…) sont réservées aux
-   services de l'État porteurs du scope **`interne_etat`** (`CONSOLIDATED_INTERNAL_SCOPE`). Le champ
-   `ouverture` reste exposé dans chaque projet comme indication de republication.
+1. **Niveau d'ouverture.** Le filtre est une **liste blanche** (`visibleOuvertures`), jamais une
+   exclusion. Par défaut, un appelant ne reçoit que les lignes `ouvert` et `public_sans_licence`. Les
+   lignes `interne` (CRTE, Fonds Vert et DGCL internes…) sont réservées aux services de l'État porteurs
+   du scope **`interne_etat`** (`CONSOLIDATED_INTERNAL_SCOPE`). Le niveau **`bloque`** désigne des lignes
+   conservées dans la base mais **servies à personne** (par exemple une donnée dont le droit de
+   redistribution n'est pas établi) : ni les services porteurs de `interne_etat`, ni aucun export
+   (`interne_etat` comme `opendata`). Toute valeur hors de la liste (valeur inconnue ou future) est
+   elle aussi invisible : un nouveau niveau n'est servi qu'après ajout explicite à la liste. Le champ
+   `ouverture` reste exposé dans chaque projet servi comme indication de republication.
 2. **Accord du propriétaire de la source** (relation source × destinataire) : registre ci-dessous.
 
-- **Règle anti-fuite** : une ligne est exclue dès qu'elle est `interne` pour un appelant sans
-  `interne_etat`, ou qu'**une** de ses traces vient d'une source restreinte pour lui (une ligne fusionnée
+- **Règle anti-fuite** : une ligne est exclue dès que son `ouverture` n'est pas dans la liste blanche de l'appelant
+  (`interne` sans `interne_etat` ; `bloque` et valeurs inconnues pour tous), ou qu'**une** de ses traces vient d'une source restreinte pour lui (une ligne fusionnée
   porte des champs de chacune de ses traces). Le filtre s'applique avant le regroupement des doublons et
   la pagination, et à tous les agrégats (`/synthese`, `/collectivites`) : une ligne exclue ne prête à son
   groupe ni comptage, ni provenance, ni financement.
