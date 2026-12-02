@@ -4,12 +4,13 @@ import { eq } from "drizzle-orm";
 import { DatabaseService } from "@database/database.service";
 import { registreApiClients, registreImmatriculations } from "@database/registre-schema";
 import { hashApiKey } from "@/auth/api-keys.service";
+import { ImmatriculerProjetOperationnelResponse } from "./dto/immatriculer-projet-operationnel.dto";
 
 @Injectable()
 export class ProjetsOperationnelsService {
   constructor(private readonly dbService: DatabaseService) {}
 
-  async immatriculer(apiKey: string): Promise<{ numero: string }> {
+  async immatriculer(apiKey: string): Promise<ImmatriculerProjetOperationnelResponse> {
     const [apiClient] = await this.dbService.database
       .select({ id: registreApiClients.id })
       .from(registreApiClients)
