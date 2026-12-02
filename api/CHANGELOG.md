@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.2.27](https://github.com/betagouv/communs-de-la-transition-ecologique-des-collectivites/compare/v0.2.26...v0.2.27) (2026-12-02)
+
+
+### Features
+
+* **db:** niveau d'ouverture bloque autorisé par la contrainte de la base consolidée ([cf29744](https://github.com/betagouv/communs-de-la-transition-ecologique-des-collectivites/commit/cf29744ce03760ccc58680adb04da2c05376243b))
+
+
+### Bug Fixes
+
+* **api:** don't log ids or sirens in api_requests.endpoint ([edf9b5a](https://github.com/betagouv/communs-de-la-transition-ecologique-des-collectivites/commit/edf9b5a3216a7984110d742d81896feac5403c2e))
+* **consultation:** filtre d'ouverture en liste blanche et niveau bloque ([4141d8d](https://github.com/betagouv/communs-de-la-transition-ecologique-des-collectivites/commit/4141d8d4f9b4dbd9d547226f320c9e9219ed1615))
+* **cors:** avertissement Sentry pour chaque origine refusée ([fac7e70](https://github.com/betagouv/communs-de-la-transition-ecologique-des-collectivites/commit/fac7e703def99a41c84117def5d4499b493e53ce))
+* **cors:** l'API répond à toutes les origines ([4f0a12d](https://github.com/betagouv/communs-de-la-transition-ecologique-des-collectivites/commit/4f0a12d257ff66cef19c1513d2bd407c3e923470))
+* **cors:** tag Sentry de l'origine borné à 200 caractères ([9616e3a](https://github.com/betagouv/communs-de-la-transition-ecologique-des-collectivites/commit/9616e3ae4286dabff6a8b49927a540e595410613))
+* **cors:** une origine refusée répond 403 au lieu de 500 ([14f9330](https://github.com/betagouv/communs-de-la-transition-ecologique-des-collectivites/commit/14f93303ab73ed3123b31873ec43cfff3c494e94))
+* **db:** contrainte posée sans parcours de la table et attente de verrou réduite ([8d88d3a](https://github.com/betagouv/communs-de-la-transition-ecologique-des-collectivites/commit/8d88d3a0f428cde61d5c0118d0d7972e98ed0f98))
+
 ## [0.2.26](https://github.com/betagouv/communs-de-la-transition-ecologique-des-collectivites/compare/v0.2.25...v0.2.26) (2026-10-29)
 
 
