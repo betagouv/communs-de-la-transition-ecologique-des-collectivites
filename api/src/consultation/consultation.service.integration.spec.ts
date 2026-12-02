@@ -490,6 +490,94 @@ describe("ConsultationService (integration)", () => {
       });
     });
 
+    describe("blocked and unknown ouverture (whitelist, fail-closed)", () => {
+      const SIREN_BLOQUE = "219999998";
+      const COMMUNE_BLOQUE_INSEE = "98001";
+      const OUVERT_BLOQ = uuid(70);
+      const BLOQUE = uuid(71);
+      const BLOQUE_DOUBLON = uuid(72);
+      const INCONNU = uuid(73); // ouverture value outside the known list
+      const INTERNE_BLOQ = uuid(74);
+      const NOMS_INVISIBLES = ["Ligne bloquée", "Ligne bloquée doublon", "Ligne ouverture inconnue"];
+
+      beforeAll(async () => {
+        const db = testDbService.database;
+        await insertProjet(OUVERT_BLOQ, "Ligne ouverte voisine", SIREN_BLOQUE, "dgcl", { budget: 1000 });
+        await insertProjet(BLOQUE, "Ligne bloquée", SIREN_BLOQUE, "dgcl", { ouverture: "bloque" });
+        await insertProjet(BLOQUE_DOUBLON, "Ligne bloquée doublon", SIREN_BLOQUE, "dgcl", { ouverture: "bloque" });
+        await insertProjet(INCONNU, "Ligne ouverture inconnue", SIREN_BLOQUE, "dgcl", { ouverture: "autre_niveau" });
+        await insertProjet(INTERNE_BLOQ, "Ligne interne voisine", SIREN_BLOQUE, "dgcl", { ouverture: "interne" });
+        await insertFinancement(OUVERT_BLOQ, "DETR", "2024-01-01", 100, "Obtenu");
+        await insertFinancement(BLOQUE, "Secret bloqué", "2024-01-01", 777000, "Obtenu");
+        await insertFinancement(INCONNU, "Secret inconnu", "2024-01-01", 555000, "Obtenu");
+        await db.insert(refCommunes).values({
+          codeInsee: COMMUNE_BLOQUE_INSEE,
+          siren: SIREN_BLOQUE,
+          nom: "Commune bloquée",
+          codeDepartement: "98",
+          codeRegion: "98",
+        });
+      });
+
+      afterAll(async () => {
+        const db = testDbService.database;
+        const ids = sql.join(
+          [OUVERT_BLOQ, BLOQUE, BLOQUE_DOUBLON, INCONNU, INTERNE_BLOQ].map((i) => sql`${i}::uuid`),
+          sql`, `,
+        );
+        await db.execute(sql`DELETE FROM data_projets_consolides.financements WHERE projet_id IN (${ids})`);
+        await db.execute(sql`DELETE FROM data_projets_consolides.projets_sources WHERE projet_id IN (${ids})`);
+        await db.execute(sql`DELETE FROM data_projets_consolides.projets WHERE id IN (${ids})`);
+        await db.delete(refCommunes).where(eq(refCommunes.codeInsee, COMMUNE_BLOQUE_INSEE));
+      });
+
+      const appelants: [string, string, string[]][] = [
+        ["a caller without scope", SANS_SCOPE, ["Ligne ouverte voisine"]],
+        ["a caller holding interne_etat", TURGOT, ["Ligne interne voisine", "Ligne ouverte voisine"]],
+      ];
+
+      it.each(appelants)("never serves them to %s, in the collectivity list", async (_, appelant, attendus) => {
+        const { data, total } = await service.projetsCollectivite(SIREN_BLOQUE, { limit: 50 }, appelant);
+        expect(data.map((p) => p.nom).sort()).toEqual(attendus);
+        expect(total).toBe(attendus.length);
+        expect(JSON.stringify(data)).not.toMatch(/bloque|autre_niveau|Secret/);
+      });
+
+      it.each(appelants)("never serves them to %s, in bulk", async (_, appelant) => {
+        const all = await walk((cursor) => service.projets({ limit: 2, cursor }, appelant));
+        for (const nom of NOMS_INVISIBLES) expect(all.map((p) => p.nom)).not.toContain(nom);
+        expect(new Set(all.map((p) => p.ouverture))).not.toContain("bloque");
+        expect(new Set(all.map((p) => p.ouverture))).not.toContain("autre_niveau");
+      });
+
+      it.each(appelants)("keeps them out of the synthesis of %s", async (_, appelant, attendus) => {
+        const synthese = await service.synthese(SIREN_BLOQUE, appelant);
+        expect(synthese.nbProjets).toBe(attendus.length);
+        expect(synthese.nbFinancements).toBe(1);
+        expect(synthese.montantAttribueTotal).toBe(100);
+        expect(JSON.stringify(synthese)).not.toContain("Secret");
+      });
+
+      it.each(appelants)("keeps them out of the collectivities indicators of %s", async (_, appelant, attendus) => {
+        const { data } = await service.collectivites({ departement: "98", limit: 50 }, appelant);
+        expect(data).toHaveLength(1);
+        expect(data[0]).toMatchObject({ siren: SIREN_BLOQUE, nbProjets: attendus.length, montantAttribueTotal: 100 });
+      });
+
+      it("keeps them out of both export profiles", async () => {
+        for (const profil of ["interne_etat", "opendata"] as const) {
+          const all = await walk((cursor) => service.projetsExport(profil, { limit: 2, cursor }));
+          for (const nom of NOMS_INVISIBLES) expect(all.map((p) => p.nom)).not.toContain(nom);
+          expect(JSON.stringify(all)).not.toMatch(/"bloque"|autre_niveau|Secret/);
+        }
+        const interne = await walk((cursor) => service.projetsExport("interne_etat", { limit: 2, cursor }));
+        expect(interne.map((p) => p.nom)).toContain("Ligne interne voisine");
+        const opendata = await walk((cursor) => service.projetsExport("opendata", { limit: 2, cursor }));
+        expect(opendata.map((p) => p.nom)).toContain("Ligne ouverte voisine");
+        expect(opendata.map((p) => p.nom)).not.toContain("Ligne interne voisine");
+      });
+    });
+
     describe("projetsCollectivite", () => {
       it("groups exact duplicates at read time without losing their provenance", async () => {
         const result = await service.projetsCollectivite(PARIS, { limit: 50 }, TURGOT);
