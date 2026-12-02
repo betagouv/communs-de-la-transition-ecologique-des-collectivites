@@ -14,8 +14,8 @@ CREATE TABLE IF NOT EXISTS "registre"."api_clients" (
   "id" uuid PRIMARY KEY NOT NULL,
   "nom" text NOT NULL,
   "api_key_hash" text NOT NULL,
-  "created_at" timestamp NOT NULL,
-  "updated_at" timestamp NOT NULL,
+  "created_at" timestamp DEFAULT now() NOT NULL,
+  "updated_at" timestamp DEFAULT now() NOT NULL,
   CONSTRAINT "api_clients_api_key_hash_unique" UNIQUE("api_key_hash")
 );--> statement-breakpoint
 
@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS "registre"."immatriculations" (
   "numero" text NOT NULL,
   "sub_id" text,
   "api_client_id" uuid NOT NULL,
-  "created_at" timestamp NOT NULL,
+  "created_at" timestamp DEFAULT now() NOT NULL,
   CONSTRAINT "immatriculations_numero_unique" UNIQUE("numero"),
   CONSTRAINT "immatriculations_api_client_id_api_clients_id_fk" FOREIGN KEY ("api_client_id") REFERENCES "registre"."api_clients"("id") ON DELETE no action ON UPDATE no action
 );
@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS "registre"."project_updates" (
   "api_client_id" uuid NOT NULL,
   "field" text NOT NULL,
   "value" text NOT NULL,
-  "created_at" timestamp NOT NULL,
+  "created_at" timestamp DEFAULT now() NOT NULL,
   CONSTRAINT "project_updates_api_client_id_api_clients_id_fk" FOREIGN KEY ("api_client_id") REFERENCES "registre"."api_clients"("id") ON DELETE no action ON UPDATE no action,
   CONSTRAINT "project_updates_project_numero_immatriculations_numero_fk" FOREIGN KEY ("project_numero") REFERENCES "registre"."immatriculations"("numero") ON DELETE no action ON UPDATE no action
 );
@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS "registre"."project_update_responses" (
   "project_sub_id" text,
   "api_client_id" uuid NOT NULL,
   "status" text NOT NULL, -- les valeurs possibles seront probablement uniquement "accepted" ou "rejected"
-  "created_at" timestamp NOT NULL,
+  "created_at" timestamp DEFAULT now() NOT NULL,
   CONSTRAINT "project_update_responses_api_client_id_api_clients_id_fk" FOREIGN KEY ("api_client_id") REFERENCES "registre"."api_clients"("id") ON DELETE no action ON UPDATE no action,
   CONSTRAINT "project_update_responses_project_update_id_fk" FOREIGN KEY ("project_update_id") REFERENCES "registre"."project_updates"("id") ON DELETE no action ON UPDATE no action
 );

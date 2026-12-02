@@ -24,7 +24,6 @@ export class ProjetsOperationnelsService {
     await this.dbService.database.insert(registreImmatriculations).values({
       numero,
       apiClientId: apiClient.id,
-      createdAt: new Date(),
     });
     return { numero };
   }
