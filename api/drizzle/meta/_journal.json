@@ -428,6 +428,13 @@
       "when": 1790064968295,
       "tag": "0060_sgpe_interne_etat",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1790064968296,
+      "tag": "0061_consolidated_ouverture_bloque",
+      "breakpoints": true
     }
   ]
 }

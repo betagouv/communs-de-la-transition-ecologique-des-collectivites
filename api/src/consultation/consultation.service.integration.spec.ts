@@ -67,6 +67,10 @@ const SANS_SCOPE = "Recoco"; // no `services` row: no data scope
 
 const GRANT_TURGOT = readFileSync(join(__dirname, "../../drizzle/0057_turgot_interne_etat.sql"), "utf8");
 const GRANT_SGPE = readFileSync(join(__dirname, "../../drizzle/0060_sgpe_interne_etat.sql"), "utf8");
+const OUVERTURE_BLOQUE = readFileSync(join(__dirname, "../../drizzle/0061_consolidated_ouverture_bloque.sql"), "utf8");
+// Constraint of the production table, created by the ETL (before migration 0061).
+const CONTRAINTE_ETL = sql`ALTER TABLE data_projets_consolides.projets ADD CONSTRAINT projets_ouverture_valide_ok
+  CHECK (ouverture = ANY (ARRAY['ouvert'::text, 'public_sans_licence'::text, 'interne'::text]))`;
 
 const uuid = (n: number) => `00000000-0000-5000-8000-${String(n).padStart(12, "0")}`;
 const ECOLE = uuid(1); // Paris, dgcl, DETR 2023
@@ -201,6 +205,10 @@ describe("ConsultationService (integration)", () => {
       const fresh = new ConsultationService(testDbService);
       await expect(fresh.projets({ limit: 10 }, TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
       await expect(fresh.synthese(PARIS, TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    });
+
+    it("migration 0061 is a no-op without the consolidated table", async () => {
+      await expect(testDbService.database.execute(sql.raw(OUVERTURE_BLOQUE))).resolves.toBeDefined();
     });
   });
 
@@ -575,6 +583,39 @@ describe("ConsultationService (integration)", () => {
         const opendata = await walk((cursor) => service.projetsExport("opendata", { limit: 2, cursor }));
         expect(opendata.map((p) => p.nom)).toContain("Ligne ouverte voisine");
         expect(opendata.map((p) => p.nom)).not.toContain("Ligne interne voisine");
+      });
+    });
+
+    describe("migration 0061 (bloque allowed by the ETL constraint)", () => {
+      const ESSAI = uuid(80);
+      const insert = (ouverture: string) =>
+        testDbService.database.execute(sql`INSERT INTO data_projets_consolides.projets (id, nom, ouverture)
+          VALUES (${ESSAI}, ${"Essai contrainte"}, ${ouverture})`);
+      const purge = () =>
+        testDbService.database.execute(sql`DELETE FROM data_projets_consolides.projets WHERE id = ${ESSAI}`);
+
+      beforeAll(async () => {
+        await testDbService.database.execute(CONTRAINTE_ETL);
+      });
+
+      afterAll(async () => {
+        await purge();
+        await testDbService.database.execute(
+          sql`ALTER TABLE data_projets_consolides.projets DROP CONSTRAINT IF EXISTS projets_ouverture_valide_ok`,
+        );
+      });
+
+      it("replaces the ETL constraint so that bloque is accepted and other values still refused", async () => {
+        await expect(insert("bloque")).rejects.toThrow();
+        await testDbService.database.execute(sql.raw(OUVERTURE_BLOQUE));
+        await testDbService.database.execute(sql.raw(OUVERTURE_BLOQUE)); // re-executable
+        await expect(insert("bloque")).resolves.toBeDefined();
+        await purge();
+        await expect(insert("autre_niveau")).rejects.toThrow();
+        for (const ouverture of ["ouvert", "public_sans_licence", "interne"]) {
+          await expect(insert(ouverture)).resolves.toBeDefined();
+          await purge();
+        }
       });
     });
 
