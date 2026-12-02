@@ -142,6 +142,6 @@ describe("getApiUrl", () => {
   });
 
   it("returns staging URL when isStaging is true in prod mode", () => {
-    expect(getApiUrl(true, false)).toBe("https://les-communs-transition-ecologique-api-staging.osc-fr1.scalingo.io");
+    expect(getApiUrl(true, false)).toBe("https://staging.api.collectivites.beta.gouv.fr");
   });
 });
