@@ -3,6 +3,7 @@ import {
   CONSOLIDATED_RESTRICTED_SOURCES,
   forbiddenSourcesFor,
   seesInternalLines,
+  visibleOuvertures,
   hasRestrictedSources,
   RESTRICTED_SOURCES,
 } from "./restricted-sources";
@@ -73,5 +74,26 @@ describe("lignes internes de la base consolidée (/consultation)", () => {
   it("un service sans ce scope ne voit que l'ouvert et le public sans licence (fail-closed)", () => {
     expect(seesInternalLines([])).toBe(false);
     expect(seesInternalLines(["tet", "cop"])).toBe(false);
+  });
+});
+
+describe("niveaux d'ouverture visibles (liste blanche)", () => {
+  it("sans interne_etat : ouvert et public_sans_licence seulement", () => {
+    expect(visibleOuvertures([])).toEqual(["ouvert", "public_sans_licence"]);
+    expect(visibleOuvertures(["tet", "cop"])).toEqual(["ouvert", "public_sans_licence"]);
+  });
+
+  it("avec interne_etat : ajoute interne", () => {
+    expect(visibleOuvertures(["interne_etat"])).toEqual(["ouvert", "public_sans_licence", "interne"]);
+    expect(visibleOuvertures(["tet", "interne_etat"])).toEqual(["ouvert", "public_sans_licence", "interne"]);
+  });
+
+  it("ne laisse voir ni bloque ni une valeur inconnue, quel que soit le scope", () => {
+    for (const scopes of [[], ["interne_etat"]]) {
+      const visibles = visibleOuvertures(scopes);
+      expect(visibles).not.toContain("bloque");
+      expect(visibles).not.toContain("");
+      expect(visibles).not.toContain("autre_niveau");
+    }
   });
 });
