@@ -5,7 +5,10 @@ import { RegistreModule } from "./registre.module";
 export function setupRegistreDoc(app: INestApplication) {
   const config = new DocumentBuilder()
     .setTitle("API Registre")
-    .setDescription("API d'immatriculation des projets opérationnels.")
+    .setDescription(
+      "API d'immatriculation des projets des collectivités. Cette première version est une maquette pour le développement en interne.",
+    )
+    .addBearerAuth()
     .setVersion("0.1")
     .build();
 
