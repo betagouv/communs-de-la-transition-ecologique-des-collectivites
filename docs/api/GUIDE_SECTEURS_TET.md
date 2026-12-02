@@ -134,7 +134,7 @@ chacun.
 | Votre environnement | Notre API | Ce que vous y trouvez |
 |---|---|---|
 | Production | `https://api.collectivites.beta.gouv.fr` | Tout le stock, écriture et lecture. |
-| Staging | `https://les-communs-transition-ecologique-api-staging.osc-fr1.scalingo.io` | Le stock de production, recopié chaque nuit (labels inclus), plus les fiches que vous créez dans la journée, classifiées pour de vrai. |
+| Staging | `https://staging.api.collectivites.beta.gouv.fr` | Le stock de production, recopié chaque nuit (labels inclus), plus les fiches que vous créez dans la journée, classifiées pour de vrai. |
 | Préprod | Notre **production**, avec une clé en lecture seule | Tout le stock en lecture. Toute écriture est refusée (`403`). |
 
 À savoir sur le staging :
