@@ -6,6 +6,7 @@ import {
   CONSOLIDATED_RESTRICTED_SOURCES,
   forbiddenSourcesFor,
   seesInternalLines,
+  visibleOuvertures,
 } from "@/security/restricted-sources";
 import { eq, sql, SQL } from "drizzle-orm";
 import {
@@ -375,22 +376,23 @@ export class ConsultationService {
    * Condition on `p` keeping only the lines the caller may see: a line is dropped as soon as
    * one of its traces comes from a source restricted for the caller (dropping only the trace
    * would leak, through the fused line, the fields that source contributed).
-   * `interne` lines are kept only for a caller holding the internal scope.
+   * Only whitelisted `ouverture` values are kept (`interne` only for a caller holding the
+   * internal scope; `bloque` and unknown values for nobody).
    */
   private async accesCondition(serviceType: string): Promise<SQL> {
     return this.accesPourScopes(await this.serviceScopes(serviceType));
   }
 
   private accesPourScopes(scopes: readonly string[]): SQL {
-    const conditions: SQL[] = [];
-    if (!seesInternalLines(scopes)) conditions.push(sql`p.ouverture <> 'interne'`);
+    // Whitelist, never an exclusion: `bloque` and any unknown value stay invisible to everyone.
+    const conditions: SQL[] = [sql`p.ouverture = ANY(${textArray(visibleOuvertures(scopes))})`];
     const interdites = forbiddenSourcesFor(scopes, CONSOLIDATED_RESTRICTED_SOURCES);
     if (interdites.length > 0) {
       conditions.push(sql`NOT EXISTS (
         SELECT 1 FROM data_projets_consolides.projets_sources acces
         WHERE acces.projet_id = p.id AND acces.source = ANY(${textArray(interdites)}))`);
     }
-    return conditions.length === 0 ? sql`true` : sql.join(conditions, sql` AND `);
+    return sql.join(conditions, sql` AND `);
   }
 
   // Data scopes of the caller, matched by name (services.name = serviceType of the API key

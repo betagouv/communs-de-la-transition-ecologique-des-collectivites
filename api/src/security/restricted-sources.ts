@@ -67,3 +67,15 @@ export const CONSOLIDATED_INTERNAL_SCOPE = "interne_etat";
 export function seesInternalLines(callerScopes: readonly string[]): boolean {
   return callerScopes.includes(CONSOLIDATED_INTERNAL_SCOPE);
 }
+
+/**
+ * `ouverture` values a caller may see in the consolidated base. This is a whitelist
+ * (fail-closed): `bloque` (lines kept in the base but never served, e.g. data whose
+ * redistribution right is not established), NULL and any unknown value are visible to nobody,
+ * `interne_etat` holders included, and in every export.
+ */
+export function visibleOuvertures(callerScopes: readonly string[]): string[] {
+  const visibles = ["ouvert", "public_sans_licence"];
+  if (seesInternalLines(callerScopes)) visibles.push("interne");
+  return visibles;
+}
