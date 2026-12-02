@@ -1,8 +1,13 @@
--- API registre : nouveau schéma `registre`, avec la table des clients de l'API et celle des
--- immatriculations. Chaque client est authentifié par une clé d'API dont on ne stocke que le
--- hash, jamais la clé en clair.
+-- API registre : nouveau schéma `registre`, avec quatre tables :
+--   - api_clients : les clients de l'API. Chaque client est authentifié par une clé d'API dont
+--     on ne stocke que le hash, jamais la clé en clair ;
+--   - immatriculations : les numéros d'immatriculation des projets, rattachés au client qui les
+--     a créés ;
+--   - project_updates : les mises à jour proposées sur un projet immatriculé ;
+--   - project_update_responses : les réponses des services numériques partenaires à ces
+--     propositions.
 --
--- Ré-exécutable : IF NOT EXISTS sur le schéma et sur les tables.
+-- Ré-exécutable : IF NOT EXISTS sur le schéma, les tables et les index.
 CREATE SCHEMA IF NOT EXISTS "registre";--> statement-breakpoint
 
 CREATE TABLE IF NOT EXISTS "registre"."api_clients" (
@@ -54,7 +59,7 @@ CREATE TABLE IF NOT EXISTS "registre"."project_update_responses" (
   "status" text NOT NULL, -- les valeurs possibles seront probablement uniquement "accepted" ou "rejected"
   "created_at" timestamp NOT NULL,
   CONSTRAINT "project_update_responses_api_client_id_api_clients_id_fk" FOREIGN KEY ("api_client_id") REFERENCES "registre"."api_clients"("id") ON DELETE no action ON UPDATE no action,
-  CONSTRAINT "project_update_responses_project_numero_immatriculations_numero_fk" FOREIGN KEY ("project_update_id") REFERENCES "registre"."project_updates"("id") ON DELETE no action ON UPDATE no action
+  CONSTRAINT "project_update_responses_project_update_id_fk" FOREIGN KEY ("project_update_id") REFERENCES "registre"."project_updates"("id") ON DELETE no action ON UPDATE no action
 );
 
 
