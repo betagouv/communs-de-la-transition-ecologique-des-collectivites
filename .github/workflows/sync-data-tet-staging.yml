@@ -23,8 +23,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  PROD_APP: les-communs-transition-ecologique-api-prod
-  STAGING_APP: les-communs-transition-ecologique-api-staging
+  PROD_APP: apc-prod
+  STAGING_APP: apc-staging
   PROD_DB_NAME: les_communs_7671
   STAGING_DB_NAME: les_communs_204
   PROD_TUNNEL_PORT: 10000
