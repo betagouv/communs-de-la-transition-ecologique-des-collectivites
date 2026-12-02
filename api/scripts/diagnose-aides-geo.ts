@@ -31,7 +31,7 @@
  *
  *   # avec comparaison à l'endpoint réel :
  *   ... npx tsx scripts/diagnose-aides-geo.ts <projetId> \
- *       --api-url=https://les-communs-...-staging.osc-fr1.scalingo.io \
+ *       --api-url=https://staging.api.collectivites.beta.gouv.fr \
  *       --api-key=<clé_api>
  */
 
