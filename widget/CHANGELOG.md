@@ -1,5 +1,11 @@
 # @betagouv/les-communs-widget
 
+## 0.4.1
+
+### Patch Changes
+
+- Point the staging API URL to `staging.api.collectivites.beta.gouv.fr` (the former Scalingo URL returns 404 since the app was renamed)
+
 ## 0.4.0
 
 ### Minor Changes
