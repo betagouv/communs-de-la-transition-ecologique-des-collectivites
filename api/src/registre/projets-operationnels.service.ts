@@ -5,7 +5,6 @@ import { DatabaseService } from "@database/database.service";
 import { registreApiClients, registreImmatriculations } from "@database/registre-schema";
 import { hashApiKey } from "@/auth/api-keys.service";
 
-
 @Injectable()
 export class ProjetsOperationnelsService {
   constructor(private readonly dbService: DatabaseService) {}
@@ -34,7 +33,7 @@ const CROCKFORD_BASE32_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 function generateNumero(): string {
   // randomInt draws uniformly from a cryptographically secure source.
-  const firstNineChars = Array.from({ length: 9 }, () => CROCKFORD_BASE32_ALPHABET[randomInt(32)]).join("")
+  const firstNineChars = Array.from({ length: 9 }, () => CROCKFORD_BASE32_ALPHABET[randomInt(32)]).join("");
   return firstNineChars + checkSymbol(firstNineChars);
 }
 
