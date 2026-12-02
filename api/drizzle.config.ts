@@ -12,6 +12,7 @@ export default defineConfig({
     "./src/database/tet-schema.ts",
     "./src/database/mec-schema.ts",
     "./src/database/decisions-schema.ts",
+    "./src/database/registre-schema.ts",
   ],
   out: "./drizzle",
   dialect: "postgresql",

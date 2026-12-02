@@ -39,6 +39,7 @@ import { RecommandationsModule } from "@/recommandations/recommandations.module"
 import { ServicesNumeriquesModule } from "@/services-numeriques/services-numeriques.module";
 import { AdminModule } from "@/admin/admin.module";
 import { AjoutsManuelsModule } from "@/ajouts-manuels/ajouts-manuels.module";
+import { RegistreModule } from "@/registre/registre.module";
 
 @Module({
   imports: [
@@ -102,6 +103,7 @@ import { AjoutsManuelsModule } from "@/ajouts-manuels/ajouts-manuels.module";
     ServicesNumeriquesModule,
     AdminModule,
     AjoutsManuelsModule,
+    RegistreModule,
   ],
   controllers: [HealthController],
   providers: [AppService, ThrottlerGuardProvider, RequestLoggingInterceptor],

@@ -4,6 +4,12 @@ import { sql } from "drizzle-orm";
 import { DatabaseService } from "@database/database.service";
 import { CustomLogger } from "@logging/logger.service";
 
+// Schemas whose tables are all truncated, listed at runtime: adding or removing a table in them
+// needs no change here.
+const SCHEMAS_TRUNCATED_ENTIRELY = ["registre"];
+
+const quoteIdentifier = (identifier: string) => `"${identifier.replace(/"/g, '""')}"`;
+
 @Injectable()
 export class TestDatabaseService extends DatabaseService {
   constructor(
@@ -66,6 +72,18 @@ export class TestDatabaseService extends DatabaseService {
       try {
         await this.database.transaction(async (tx) => {
           await tx.execute(sql.raw(truncateQueries));
+
+          const { rows } = await tx.execute<{ schemaname: string; tablename: string }>(
+            sql`SELECT schemaname, tablename FROM pg_tables WHERE schemaname IN (${sql.join(
+              SCHEMAS_TRUNCATED_ENTIRELY.map((schema) => sql`${schema}`),
+              sql`, `,
+            )})`,
+          );
+          if (rows.length > 0) {
+            // A single TRUNCATE of all the tables: foreign keys between them need no ordering.
+            const tables = rows.map((row) => `${quoteIdentifier(row.schemaname)}.${quoteIdentifier(row.tablename)}`);
+            await tx.execute(sql.raw(`TRUNCATE TABLE ${tables.join(", ")} RESTART IDENTITY CASCADE`));
+          }
         });
         return; // Success
       } catch (error) {

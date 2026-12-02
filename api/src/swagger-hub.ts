@@ -13,6 +13,7 @@ export function setupSwaggerHub(app: INestApplication) {
         { name: "API Projets (legacy)", url: "/api/projets/openapi.json" },
         { name: "API Dashboard TE", url: "/api/dashboard-te/openapi.json" },
         { name: "API Consultation", url: "/api/consultation/openapi.json" },
+        { name: "API Registre", url: "/api/registre/openapi.json" },
       ],
     },
   });
