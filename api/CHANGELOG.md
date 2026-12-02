@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.2.28](https://github.com/betagouv/communs-de-la-transition-ecologique-des-collectivites/compare/v0.2.27...v0.2.28) (2026-12-02)
+
+
+### Bug Fixes
+
+* **ci:** noms des apps Scalingo renommées le 27/11 (apc-prod, apc-staging) ([d7bd50d](https://github.com/betagouv/communs-de-la-transition-ecologique-des-collectivites/commit/d7bd50dd7a17805cf9b8bce8bab1807830fce596))
+
 ## [0.2.27](https://github.com/betagouv/communs-de-la-transition-ecologique-des-collectivites/compare/v0.2.26...v0.2.27) (2026-12-02)
 
 
