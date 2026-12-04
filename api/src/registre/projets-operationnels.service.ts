@@ -19,7 +19,7 @@ export class ProjetsOperationnelsService {
     request: ImmatriculerProjetOperationnelRequest,
   ): Promise<ImmatriculerProjetOperationnelResponse> {
     const [apiClient] = await this.dbService.database
-      .select({ id: registreApiClients.id })
+      .select({ id: registreApiClients.id, nom: registreApiClients.nom })
       .from(registreApiClients)
       .where(eq(registreApiClients.apiKeyHash, hashApiKey(apiKey)))
       .limit(1);
@@ -33,6 +33,7 @@ export class ProjetsOperationnelsService {
       await tx.insert(registreImmatriculations).values({
         numero,
         apiClientId: apiClient.id,
+        source: apiClient.nom,
       });
 
       // One update per field sent: `field` is the name of the param, `value` its value as text.
@@ -91,7 +92,7 @@ const projetFields = projetRequiredFields.concat(projetOptionalFields);
 // Crockford base32: digits and uppercase letters without I, L, O and U, to avoid misreadings.
 const CROCKFORD_BASE32_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-function generateNumero(): string {
+export function generateNumero(): string {
   // randomInt draws uniformly from a cryptographically secure source.
   const firstNineChars = Array.from({ length: 9 }, () => CROCKFORD_BASE32_ALPHABET[randomInt(32)]).join("");
   return firstNineChars + checkSymbol(firstNineChars);

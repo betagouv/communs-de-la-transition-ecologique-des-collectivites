@@ -433,7 +433,35 @@
       "idx": 61,
       "version": "7",
       "when": 1790064968296,
+      "tag": "0061_consolidated_ouverture_bloque",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1790064968297,
       "tag": "0062_registre_api_clients",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1790064968298,
+      "tag": "0063_etl_silver_and_gold_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1790064968299,
+      "tag": "0064_registre_immatriculation_to_silver_projets_operationnels",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1790064968300,
+      "tag": "0065_registre_immatriculations_identifiant_externe",
       "breakpoints": true
     }
   ]
