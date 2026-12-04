@@ -12,7 +12,7 @@ import { ProjetsOperationnelsService } from "./projets-operationnels.service";
 // TODO: setup a  realistic Throttle
 @ApiBearerAuth()
 @ApiTags("Registre")
-@Controller("api/v1/registre/projets_operationnels")
+@Controller("api/registre/v1/projets_operationnels")
 @UseGuards(ApiKeyGuard)
 export class ProjetsOperationnelsController {
   constructor(private readonly projetsOperationnelsService: ProjetsOperationnelsService) {}

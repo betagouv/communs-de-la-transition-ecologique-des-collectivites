@@ -4,8 +4,8 @@ import { registreApiClients } from "@database/registre-schema";
 import { checkSymbol } from "@/registre/projets-operationnels.service";
 
 describe("Registre (e2e)", () => {
-  describe("POST /api/v1/registre/projets_operationnels/immatriculer", () => {
-    const url = `${E2E_BASE_URL}/api/v1/registre/projets_operationnels/immatriculer`;
+  describe("POST /api/registre/v1/projets_operationnels/immatriculer", () => {
+    const url = `${E2E_BASE_URL}/api/registre/v1/projets_operationnels/immatriculer`;
 
     beforeEach(async () => {
       await global.testDbService.cleanDatabase();
@@ -43,7 +43,7 @@ describe("Registre (e2e)", () => {
 
       // Not implemented yet: reading the projet back returns the values sent at immatriculation.
       const numero = body.numero;
-      const getResponse = await fetch(`${E2E_BASE_URL}/api/v1/registre/projets_operationnels/${numero}`, {
+      const getResponse = await fetch(`${E2E_BASE_URL}/api/registre/v1/projets_operationnels/${numero}`, {
         method: "GET",
         headers,
       });
