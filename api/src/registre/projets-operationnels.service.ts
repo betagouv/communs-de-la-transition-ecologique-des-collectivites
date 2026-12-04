@@ -19,7 +19,7 @@ export class ProjetsOperationnelsService {
     request: ImmatriculerProjetOperationnelRequest,
   ): Promise<ImmatriculerProjetOperationnelResponse> {
     const [apiClient] = await this.dbService.database
-      .select({ id: registreApiClients.id })
+      .select({ id: registreApiClients.id, nom: registreApiClients.nom })
       .from(registreApiClients)
       .where(eq(registreApiClients.apiKeyHash, hashApiKey(apiKey)))
       .limit(1);
@@ -33,6 +33,7 @@ export class ProjetsOperationnelsService {
       await tx.insert(registreImmatriculations).values({
         numero,
         apiClientId: apiClient.id,
+        source: apiClient.nom,
       });
 
       // One update per field sent: `field` is the name of the param, `value` its value as text.
