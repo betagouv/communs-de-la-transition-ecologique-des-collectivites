@@ -46,3 +46,33 @@ CREATE TABLE IF NOT EXISTS silver.projets_operationnels (
     silver_run_id bigint NOT NULL REFERENCES silver._runs(run_id),
     CONSTRAINT projets_operationnels_source_identifiant_externe_key UNIQUE (source, identifiant_externe)
 );--> statement-breakpoint
+
+CREATE SCHEMA IF NOT EXISTS "gold";--> statement-breakpoint
+
+CREATE TABLE IF NOT EXISTS gold._runs (
+    run_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    status text NOT NULL CHECK (status = ANY (ARRAY['running'::text, 'loaded'::text, 'failed'::text])),
+    started_at timestamp with time zone NOT NULL DEFAULT now(),
+    finished_at timestamp with time zone,
+    regles jsonb,
+    counts jsonb,
+    error text
+);
+
+CREATE TABLE IF NOT EXISTS gold.paires_candidates (
+    gold_run_id bigint REFERENCES gold._runs(run_id),
+    source_a text NOT NULL,
+    projet_id_a uuid,
+    identifiant_externe_a text NOT NULL,
+    source_b text NOT NULL,
+    projet_id_b uuid,
+    identifiant_externe_b text NOT NULL,
+    relation text CHECK (relation = ANY (ARRAY['meme_projet'::text, 'meme_financement'::text])),
+    niveau text NOT NULL CHECK (niveau = ANY (ARRAY['forte'::text, 'probable'::text, 'a_valider'::text])),
+    score numeric NOT NULL,
+    raisons jsonb NOT NULL,
+    methode text NOT NULL,
+    cle_forte text,
+    CONSTRAINT paires_candidates_check CHECK (ROW(source_a COLLATE "C", projet_id_a) < ROW(source_b COLLATE "C", projet_id_b)),
+    CONSTRAINT paires_candidates_pkey PRIMARY KEY (gold_run_id, projet_id_a, projet_id_b, relation)
+);--> statement-breakpoint

@@ -447,7 +447,7 @@
       "idx": 63,
       "version": "7",
       "when": 1790064968298,
-      "tag": "0063_etl_silver_schema",
+      "tag": "0063_etl_silver_and_gold_schema",
       "breakpoints": true
     },
     {
