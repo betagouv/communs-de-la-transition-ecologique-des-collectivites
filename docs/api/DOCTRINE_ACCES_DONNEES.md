@@ -133,6 +133,49 @@ Cellar `communs`, sous `exports/` uniquement (le bucket porte aussi les logos de
   `CONSULTATION_EXPORT_ENABLED=true` pour le run planifié, `CONSULTATION_EXPORT_MATTERMOST_WEBHOOK`
   (à défaut, celui de l'import TC).
 
+## Read-model au schéma commun v1 (`/consultation/v2`)
+
+La V2 sert le **read-model** que l'ETL publie chaque nuit dans le schéma Postgres `read_model`
+(bascule atomique, `read_model._publication`), au schéma commun v1 : chaque projet est servi avec
+ses ressources liées imbriquées (`financements`, `provenances`, `classifications`, `localisations`,
+`participations`, `liensProjetsPlans`, `liensProjetsFiches`). La v1 est inchangée. Mêmes clés d'API,
+même garde, mêmes profils, mêmes verrous que ci-dessus, appliqués à chaque ligne de chaque ressource :
+
+1. **Ligne** : `ouverture` de la ligne dans la liste blanche (`visibleOuvertures`). Un projet visible
+   dont une aide, une classification ou une trace est `interne` ne montre pas cette ligne sans le
+   scope `interne_etat`. `bloque`, null et toute valeur inconnue : servis à personne, exports compris.
+   Un objet (projet ou aide) tracé dans une source du registre `CONSOLIDATED_RESTRICTED_SOURCES`
+   qui n'est pas ouverte à l'appelant est exclu.
+2. **Champ** (niveau du schéma, §3 et §7.1) : le niveau É (`priorisation`, `motifCloture*`,
+   `rangPriorite`) n'est servi qu'aux porteurs de `interne_etat` ; les colonnes que l'API ne liste
+   pas (`_source`, colonnes ajoutées par l'ETL) ne sortent jamais.
+3. **Personnes physiques** (§7.3, catégorie juridique `1000`) : ni `porteurSiret`, `porteurSiren`,
+   `porteurRna`, ni identifiants du bénéficiaire, ni adresse ni coordonnées ; la commune reste. Le
+   read-model ne porte pas la diffusibilité SIRENE : le SIRET n'est donc jamais servi pour elles.
+   Le filtre `porteurSiren` ne les trouve pas non plus.
+
+Les filtres ne révèlent jamais une ligne que l'appelant ne voit pas (`financeur`, `annee`,
+`provenance` ne comptent que les lignes visibles). Le nombre de lignes par table
+(`GET /consultation/v2/publication`, `comptes`) n'est servi qu'aux porteurs de `interne_etat`.
+
+### Export (`/consultation/v2/export`)
+
+Chaque nuit à **04:00 UTC** (une heure après l'export v1, qui annule en début de run les envois
+multipart en cours du dossier `exports/` : les deux runs ne doivent pas se chevaucher), le Scheduler
+écrit deux fichiers JSON Lines gzippés sous `exports/v2/` : `projets-interne_etat.ndjson.gz` et
+`projets-opendata.ndjson.gz` (lignes `ouvert` seules), un projet et ses ressources par ligne, avec
+`v2/manifest.json` (date de génération, publication source, taille, SHA-256). Mêmes garde-fous que
+la v1 (objet temporaire, refus d'un profil vide ou réduit de plus de moitié, `--force`), plus un :
+l'export est refusé si le read-model est republié pendant la lecture, les deux fichiers venant
+toujours de la même publication.
+
+- `GET /consultation/v2/export` redirige vers un lien signé de 15 minutes ;
+  `GET /consultation/v2/export/description` donne date, publication source, taille et SHA-256.
+- **Pour l'ETL** : le read-model doit être publié avant 04:00 UTC pour être dans l'export du jour.
+- Variable : `CONSULTATION_V2_EXPORT_ENABLED=true` pour le run planifié (les variables Cellar sont
+  celles de la v1) ; à activer en production seulement.
+- Le read-model absent (staging, base neuve) : les routes répondent 503, sans effet sur le reste de l'API.
+
 ## Retrait
 
 Le retrait est **immédiat et réversible** : retirer le scope de `data_scopes` de la ligne `services`
