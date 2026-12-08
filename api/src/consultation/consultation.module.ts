@@ -7,13 +7,16 @@ import { ConsultationExportController } from "./export/consultation-export.contr
 import { ConsultationExportService } from "./export/consultation-export.service";
 import { EXPORT_STORE } from "./export/export-store";
 import { exportStoreFromEnv } from "./export/s3-export-store";
+import { ConsultationV2Controller } from "./v2/consultation-v2.controller";
+import { ConsultationV2Service } from "./v2/consultation-v2.service";
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [ConsultationController, ConsultationExportController],
+  controllers: [ConsultationController, ConsultationExportController, ConsultationV2Controller],
   providers: [
     ConsultationService,
     ConsultationExportService,
+    ConsultationV2Service,
     {
       provide: EXPORT_STORE,
       useFactory: (config: ConfigService) => exportStoreFromEnv((key) => config.get<string>(key)),
