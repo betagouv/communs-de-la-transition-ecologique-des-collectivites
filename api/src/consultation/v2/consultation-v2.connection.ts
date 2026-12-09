@@ -5,6 +5,32 @@ import { Pool } from "pg";
 import { Database, DatabaseService } from "@database/database.service";
 import * as schema from "@database/schema";
 
+// Dedicated pool limits. A refused or silent host must fail fast, or the 10 connections of the pool
+// fill up and every v2 route queues. The statement timeout leaves a page of the export (1000 projects
+// and their resources, a few tens of milliseconds on the test fixture) a wide margin on a large
+// read-model, even unindexed, and cuts a runaway query.
+export const READ_MODEL_CONNECTION_TIMEOUT_MS = 5000;
+export const READ_MODEL_STATEMENT_TIMEOUT_MS = 60000;
+
+// pg merges the connection string over the config: an `options=` in it would replace the read-only setting.
+const OPTIONS_IN_URL = /(^|[?&\s])options=/i;
+
+const NETWORK_CODES = new Set(["ECONNREFUSED", "ECONNRESET", "ETIMEDOUT", "ENOTFOUND", "EHOSTUNREACH", "EAI_AGAIN"]);
+
+/** True for a failure to reach or wait for the database (network, connection timeout, statement timeout, shutdown). */
+export function isUnreachable(error: unknown): boolean {
+  for (let e: unknown = error, depth = 0; e && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
+    const { code, message } = e as { code?: string; message?: string };
+    if (code && (NETWORK_CODES.has(code) || code.startsWith("08") || code.startsWith("57P") || code === "57014")) {
+      return true;
+    }
+    if (message && /timeout exceeded when trying to connect|Connection terminated|Connection ended/i.test(message)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Removes the connection string from a message before it reaches the logs. */
 export const redact = (message: string, secret: string): string => message.split(secret).join("[redacted]");
 
@@ -28,7 +54,16 @@ export class ConsultationV2Connection implements OnModuleDestroy {
     this.enabled = config.get<string>("CONSULTATION_V2_ENABLED") === "true";
     const url = config.get<string>("READ_MODEL_DATABASE_URL");
     if (url) {
-      this.pool = new Pool({ connectionString: url, options: "-c default_transaction_read_only=on" });
+      if (OPTIONS_IN_URL.test(url)) {
+        throw new Error(
+          "READ_MODEL_DATABASE_URL must not contain an options= parameter: the API sets the read-only mode itself",
+        );
+      }
+      this.pool = new Pool({
+        connectionString: url,
+        connectionTimeoutMillis: READ_MODEL_CONNECTION_TIMEOUT_MS,
+        options: `-c default_transaction_read_only=on -c statement_timeout=${READ_MODEL_STATEMENT_TIMEOUT_MS}`,
+      });
       // an idle client error must not crash the process, nor print the connection string
       this.pool.on("error", (error) => console.error("Read-model pool error:", redact(error.message, url)));
       this.readModelDb = drizzle(this.pool, { schema });

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
 import { services } from "@database/schema";
-import { ConsultationV2Connection } from "./consultation-v2.connection";
+import { ConsultationV2Connection, isUnreachable } from "./consultation-v2.connection";
 import {
   CONSOLIDATED_INTERNAL_SCOPE,
   CONSOLIDATED_RESTRICTED_SOURCES,
@@ -122,8 +122,17 @@ export class ConsultationV2Service {
 
   // read-model reads: the ETL's database when configured, the API's otherwise
   private async query<T = Record<string, unknown>>(q: SQL): Promise<T[]> {
-    const result = await this.connection.readModel.execute(q);
-    return result.rows as T[];
+    try {
+      const result = await this.connection.readModel.execute(q);
+      return result.rows as T[];
+    } catch (error) {
+      // an unreachable or too slow read-model is a 503, with nothing of the connection in the message
+      if (isUnreachable(error)) {
+        console.error("Read-model unreachable:", (error as { code?: string }).code ?? "no code");
+        throw new ServiceUnavailableException("Read-model injoignable ou trop lent, réessayer");
+      }
+      throw error;
+    }
   }
 
   /** One page of projects, ordered by id, with their nested resources. */

@@ -191,6 +191,10 @@ toujours de la même publication.
   lectures du read-model passent alors par un pool dédié en lecture seule
   (`default_transaction_read_only`), alors que les habilitations (`services`) et le référentiel
   territorial (recherche par région) restent lus dans la base de l'API.
+  Le pool a un délai de connexion de 5 s et un `statement_timeout` de 60 s : une base injoignable ou
+  trop lente donne un 503, pas une file d'attente. L'URL ne doit pas contenir `options=` (refusé au
+  démarrage). La vraie garantie de lecture seule est un **rôle Postgres en lecture seule** sur la base
+  de l'ETL : l'utiliser, la session en lecture seule n'est qu'une seconde barrière.
 - Le read-model absent (staging, base neuve) : les routes répondent 503, sans effet sur le reste de l'API.
 
 ## Retrait
