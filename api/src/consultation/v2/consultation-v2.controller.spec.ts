@@ -58,7 +58,7 @@ describe("ConsultationV2Controller", () => {
     it("passes the filters and the cursor through, ignoring blanks, with the caller's service", async () => {
       await controller.projets(
         {
-          departement: "2A",
+          departement: "978",
           region: " ",
           porteurSiren: "217500016",
           collectiviteResponsableSiren: "213300635",
@@ -73,7 +73,7 @@ describe("ConsultationV2Controller", () => {
       );
       expect(service.projets).toHaveBeenCalledWith(
         {
-          departement: "2A",
+          departement: "978",
           region: undefined,
           porteurSiren: "217500016",
           collectiviteResponsableSiren: "213300635",
@@ -91,6 +91,7 @@ describe("ConsultationV2Controller", () => {
 
     it.each([
       [{ departement: "97" }],
+      [{ departement: "979" }],
       [{ departement: "75;--" }],
       [{ region: "abc" }],
       [{ porteurSiren: "123" }],
