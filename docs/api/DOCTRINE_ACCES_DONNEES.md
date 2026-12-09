@@ -152,7 +152,14 @@ même garde, mêmes profils, mêmes verrous que ci-dessus, appliqués à chaque 
 3. **Personnes physiques** (§7.3, catégorie juridique `1000`) : ni `porteurSiret`, `porteurSiren`,
    `porteurRna`, ni identifiants du bénéficiaire, ni adresse ni coordonnées ; la commune reste. Le
    read-model ne porte pas la diffusibilité SIRENE : le SIRET n'est donc jamais servi pour elles.
-   Le filtre `porteurSiren` ne les trouve pas non plus.
+   Le filtre `porteurSiren` ne les trouve pas non plus. **Cette protection dépend de la catégorie
+   juridique publiée par l'ETL** (`porteur_categorie_juridique`, `beneficiaire_categorie_juridique`) :
+   tant qu'elle est vide, l'API ne masque rien (l'ETL masque de son côté ces champs pour la catégorie
+   1000, avec des contrôles de contrat). **La V2 ne doit pas être activée tant que le read-model ne
+   publie pas cette catégorie.**
+4. **Liens** : `liensProjetsPlans` et `liensProjetsFiches` ne contiennent que les liens dont le plan
+   ou la fiche visé est lui-même servable à l'appelant (ouverture visible, aucune provenance
+   restreinte).
 
 Les filtres ne révèlent jamais une ligne que l'appelant ne voit pas (`financeur`, `annee`,
 `provenance` ne comptent que les lignes visibles). Le nombre de lignes par table
@@ -161,7 +168,7 @@ Les filtres ne révèlent jamais une ligne que l'appelant ne voit pas (`financeu
 ### Export (`/consultation/v2/export`)
 
 Chaque nuit à **04:00 UTC** (une heure après l'export v1, qui annule en début de run les envois
-multipart en cours du dossier `exports/` : les deux runs ne doivent pas se chevaucher), le Scheduler
+multipart du dossier `exports/` ; la v2 n'annule que ceux de `exports/v2/`), le Scheduler
 écrit deux fichiers JSON Lines gzippés sous `exports/v2/` : `projets-interne_etat.ndjson.gz` et
 `projets-opendata.ndjson.gz` (lignes `ouvert` seules), un projet et ses ressources par ligne, avec
 `v2/manifest.json` (date de génération, publication source, taille, SHA-256). Mêmes garde-fous que
