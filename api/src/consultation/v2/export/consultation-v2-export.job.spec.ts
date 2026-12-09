@@ -2,7 +2,7 @@
 import type { CustomLogger } from "@logging/logger.service";
 import { ExportRefusedError } from "../../export/consultation-export.generator";
 import { ConsultationV2ExportGenerator } from "./consultation-v2-export.generator";
-import { CONSULTATION_V2_EXPORT_CRON, ConsultationV2ExportJob } from "./consultation-v2-export.job";
+import { CONSULTATION_V2_EXPORT_CRON, ConsultationV2ExportJob, exportV2SkipReason } from "./consultation-v2-export.job";
 import type { ExportManifestV2 } from "./export-v2-store";
 
 describe("ConsultationV2ExportJob", () => {
@@ -62,6 +62,22 @@ describe("ConsultationV2ExportJob", () => {
 
     expect(logger.error).toHaveBeenCalledWith("Consultation v2 export failed", expect.any(Object));
     expect(postedTexts()[0]).toContain("Cellar unreachable");
+  });
+});
+
+describe("exportV2SkipReason", () => {
+  it("does nothing unless the v2 is enabled, scheduled or manual", () => {
+    expect(exportV2SkipReason(["--scheduled"], { CONSULTATION_V2_EXPORT_ENABLED: "true" })).toMatch(
+      /CONSULTATION_V2_ENABLED/,
+    );
+    expect(exportV2SkipReason([], { CONSULTATION_V2_ENABLED: "false" })).toMatch(/CONSULTATION_V2_ENABLED/);
+  });
+
+  it("needs the export switch too for the scheduled run only", () => {
+    const env = { CONSULTATION_V2_ENABLED: "true" };
+    expect(exportV2SkipReason(["--scheduled"], env)).toMatch(/CONSULTATION_V2_EXPORT_ENABLED/);
+    expect(exportV2SkipReason([], env)).toBeNull();
+    expect(exportV2SkipReason(["--scheduled"], { ...env, CONSULTATION_V2_EXPORT_ENABLED: "true" })).toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
-import { DatabaseService } from "@database/database.service";
 import { services } from "@database/schema";
+import { ConsultationV2Connection } from "./consultation-v2.connection";
 import {
   CONSOLIDATED_INTERNAL_SCOPE,
   CONSOLIDATED_RESTRICTED_SOURCES,
@@ -31,6 +31,13 @@ import { ProjetV2Dto, ProjetsV2Response, PublicationRefV2Dto, PublicationV2Respo
 
 export { EXPORT_PROFILES };
 export type { ExportProfile };
+
+/** A page straddled two publications of the read-model, twice in a row. */
+export class ReadModelRepublishedException extends ServiceUnavailableException {
+  constructor() {
+    super("Read-model republié pendant la lecture, réessayer");
+  }
+}
 
 export interface ProjetsV2Filters {
   departement?: string;
@@ -111,10 +118,11 @@ const groupBy = (rows: ChildRow[]): Map<string, ReadModelRow[]> => {
 export class ConsultationV2Service {
   private readModelDisponible = false;
 
-  constructor(private readonly dbService: DatabaseService) {}
+  constructor(private readonly connection: ConsultationV2Connection) {}
 
+  // read-model reads: the ETL's database when configured, the API's otherwise
   private async query<T = Record<string, unknown>>(q: SQL): Promise<T[]> {
-    const result = await this.dbService.database.execute(q);
+    const result = await this.connection.readModel.execute(q);
     return result.rows as T[];
   }
 
@@ -136,6 +144,7 @@ export class ConsultationV2Service {
 
   /** Export file served to a caller: the internal one only to a holder of the internal scope. */
   async profilExport(serviceType: string): Promise<ExportProfile> {
+    this.assertActive();
     return seesInternalLines(await this.serviceScopes(serviceType)) ? "interne_etat" : "opendata";
   }
 
@@ -191,7 +200,7 @@ export class ConsultationV2Service {
         return { ...page, publication: avant };
       }
     }
-    throw new ServiceUnavailableException("Read-model republié pendant la lecture, réessayer");
+    throw new ReadModelRepublishedException();
   }
 
   private async readPage(params: ProjetsV2Params, acces: Acces): Promise<Omit<ProjetsV2Response, "publication">> {
@@ -370,7 +379,8 @@ export class ConsultationV2Service {
     }
     if (filters.departement) return [`COM-${filters.departement}`, `DEP-${filters.departement}`];
     if (filters.region) {
-      const departements = await this.query<{ code: string }>(
+      // the referential is the API's: resolved there, not in the read-model's database
+      const { rows: departements } = await this.connection.api.execute<{ code: string }>(
         sql`SELECT code FROM api_referentiel.departements WHERE code_region = ${filters.region}`,
       );
       return [`REG-${filters.region}`, ...departements.flatMap(({ code }) => [`COM-${code}`, `DEP-${code}`])];
@@ -394,7 +404,7 @@ export class ConsultationV2Service {
   // Data scopes of the caller, matched by name (services.name = serviceType of the API key
   // guard, as in the v1). No row, no scope: fail-closed.
   private async serviceScopes(serviceType: string): Promise<string[]> {
-    const [row] = await this.dbService.database
+    const [row] = await this.connection.api
       .select({ dataScopes: services.dataScopes })
       .from(services)
       .where(eq(services.name, serviceType))
@@ -403,7 +413,16 @@ export class ConsultationV2Service {
   }
 
   // 503 rather than a raw 500 where the ETL has not published the read-model (prod, staging, fresh databases).
+  private assertActive(): void {
+    if (!this.connection.enabled) {
+      throw new ServiceUnavailableException(
+        "Consultation v2 désactivée dans cet environnement (CONSULTATION_V2_ENABLED)",
+      );
+    }
+  }
+
   private async assertReadModelDisponible(): Promise<void> {
+    this.assertActive();
     if (this.readModelDisponible) return;
     const [{ present }] = await this.query<{ present: boolean }>(
       sql`SELECT bool_and(to_regclass(r) IS NOT NULL) AS present FROM unnest(${textArray(RELATIONS_REQUISES)}) AS r`,

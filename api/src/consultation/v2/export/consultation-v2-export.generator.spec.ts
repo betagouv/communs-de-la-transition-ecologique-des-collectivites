@@ -3,7 +3,12 @@ import { Readable } from "node:stream";
 import { gunzipSync } from "node:zlib";
 import { ExportRefusedError } from "../../export/consultation-export.generator";
 import type { ExportStore } from "../../export/export-store";
-import type { ConsultationV2Service, ExportProfile, ProjetsV2Params } from "../consultation-v2.service";
+import {
+  ConsultationV2Service,
+  ExportProfile,
+  ProjetsV2Params,
+  ReadModelRepublishedException,
+} from "../consultation-v2.service";
 import type { ProjetV2Dto, PublicationRefV2Dto } from "../dto/projet-v2.dto";
 import { ConsultationV2ExportGenerator } from "./consultation-v2-export.generator";
 import { EXPORT_V2_MANIFEST, ExportManifestV2 } from "./export-v2-store";
@@ -164,6 +169,16 @@ describe("ConsultationV2ExportGenerator", () => {
         force: true,
       }),
     ).rejects.toThrow("interne_etat: aucun projet");
+  });
+
+  it("reports a read-model republished twice during one page as a refusal, not a failure", async () => {
+    const consultation = {
+      projetsExport: jest.fn(() => Promise.reject(new ReadModelRepublishedException())),
+    } as unknown as ConsultationV2Service;
+    await expect(new ConsultationV2ExportGenerator(consultation, store).generate({ now })).rejects.toBeInstanceOf(
+      ExportRefusedError,
+    );
+    expect([...store.objects.keys()]).toEqual([]);
   });
 
   it("refuses an export whose pages come from two publications, the previous export being kept", async () => {
