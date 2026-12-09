@@ -18,6 +18,8 @@ const PREFIX = "exports/";
 // no `..`, no leading slash, nothing that resolves outside the prefix.
 const NAME_REGEX = /^[a-z0-9_-]+(\.[a-z0-9_-]+)*(\/[a-z0-9_-]+(\.[a-z0-9_-]+)*)?$/;
 
+const FOLDER_REGEX = /^[a-z0-9_-]+$/;
+
 /** Export store on an S3 bucket (Clever Cloud Cellar), confined to its `exports/` folder. */
 export class S3ExportStore implements ExportStore {
   constructor(
@@ -72,14 +74,17 @@ export class S3ExportStore implements ExportStore {
     }
   }
 
-  async abortIncompleteUploads(): Promise<number> {
+  async abortIncompleteUploads(folder?: string): Promise<number> {
+    if (folder !== undefined && !FOLDER_REGEX.test(folder))
+      throw new Error(`Invalid export folder: ${JSON.stringify(folder)}`);
+    const prefix = folder === undefined ? PREFIX : `${PREFIX}${folder}/`;
     const { Uploads = [] } = await this.client.send(
-      new ListMultipartUploadsCommand({ Bucket: this.bucket, Prefix: PREFIX }),
+      new ListMultipartUploadsCommand({ Bucket: this.bucket, Prefix: prefix }),
     );
     let aborted = 0;
     for (const { Key, UploadId } of Uploads) {
       // the prefix filter is the server's: checked again before deleting anything
-      if (!Key?.startsWith(PREFIX) || !UploadId) continue;
+      if (!Key?.startsWith(prefix) || !UploadId) continue;
       await this.client.send(new AbortMultipartUploadCommand({ Bucket: this.bucket, Key, UploadId }));
       aborted++;
     }

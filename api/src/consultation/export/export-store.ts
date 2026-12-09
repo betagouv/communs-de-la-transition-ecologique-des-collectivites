@@ -12,8 +12,12 @@ export interface ExportStore {
   putJson(name: string, value: unknown): Promise<void>;
   /** null when the object does not exist. */
   getJson<T>(name: string): Promise<T | null>;
-  /** Aborts the multipart uploads a crashed run left behind (billed until aborted). */
-  abortIncompleteUploads(): Promise<number>;
+  /**
+   * Aborts the multipart uploads a crashed run left behind (billed until aborted): those of the
+   * whole export folder, or of one sub-folder of it (`"v2"`) so that a run never aborts the
+   * uploads of another export running at the same time.
+   */
+  abortIncompleteUploads(folder?: string): Promise<number>;
   presignedGetUrl(name: string, expiresInSeconds: number): Promise<string>;
 }
 
