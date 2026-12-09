@@ -11,6 +11,7 @@ import { EXPORT_V2_MANIFEST, ExportManifestV2 } from "./export-v2-store";
 class MemoryStore implements ExportStore {
   objects = new Map<string, Buffer>();
   aborted = jest.fn();
+  folders: (string | undefined)[] = [];
 
   async upload(name: string, body: Readable): Promise<void> {
     const chunks: Buffer[] = [];
@@ -33,8 +34,9 @@ class MemoryStore implements ExportStore {
     const object = this.objects.get(name);
     return Promise.resolve(object ? (JSON.parse(object.toString()) as T) : null);
   }
-  abortIncompleteUploads(): Promise<number> {
+  abortIncompleteUploads(folder?: string): Promise<number> {
     this.aborted();
+    this.folders.push(folder);
     return Promise.resolve(0);
   }
   presignedGetUrl(): Promise<string> {
@@ -122,11 +124,11 @@ describe("ConsultationV2ExportGenerator", () => {
     ]);
   });
 
-  it("does not abort the multipart uploads of the folder: the v1 export may be running", async () => {
+  it("aborts the incomplete uploads of its own folder only, at the start of each run", async () => {
     await new ConsultationV2ExportGenerator(fakeConsultation({ interne_etat: 1, opendata: 1 }), store).generate({
       now,
     });
-    expect(store.aborted).not.toHaveBeenCalled();
+    expect(store.folders).toEqual(["v2"]);
   });
 
   it("keeps the previous export when a profile is empty or lost more than half its projects", async () => {

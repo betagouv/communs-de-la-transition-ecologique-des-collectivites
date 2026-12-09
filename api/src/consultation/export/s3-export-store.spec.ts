@@ -100,6 +100,27 @@ describe("S3ExportStore", () => {
     expect(rest).toEqual([]);
   });
 
+  it("aborts the incomplete uploads of one sub-folder only, v1 behaviour unchanged without it", async () => {
+    send.mockResolvedValueOnce({
+      Uploads: [
+        { Key: "exports/v2/tmp-projets-opendata.ndjson.gz", UploadId: "u1" },
+        { Key: "exports/tmp/projets-opendata.ndjson.gz", UploadId: "u2" },
+      ],
+    });
+
+    await expect(store.abortIncompleteUploads("v2")).resolves.toBe(1);
+
+    const [list, abort, ...rest] = sent();
+    expect(list.input).toEqual({ Bucket: "communs", Prefix: "exports/v2/" });
+    expect(abort.input).toEqual({
+      Bucket: "communs",
+      Key: "exports/v2/tmp-projets-opendata.ndjson.gz",
+      UploadId: "u1",
+    });
+    expect(rest).toEqual([]);
+    await expect(store.abortIncompleteUploads("../logos")).rejects.toThrow("Invalid export folder");
+  });
+
   it("signs a short-lived download URL", async () => {
     await expect(store.presignedGetUrl("projets-opendata.ndjson.gz", 900)).resolves.toContain("signature");
     const [, command, options] = (getSignedUrl as jest.Mock).mock.calls[0] as [unknown, GetObjectCommand, unknown];
