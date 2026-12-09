@@ -11,7 +11,12 @@ import { pipeline, Readable, Transform } from "node:stream";
 import { createGzip } from "node:zlib";
 import { ExportRefusedError } from "../../export/consultation-export.generator";
 import type { ExportFileEntry, ExportStore } from "../../export/export-store";
-import { ConsultationV2Service, EXPORT_PROFILES, ExportProfile } from "../consultation-v2.service";
+import {
+  ConsultationV2Service,
+  EXPORT_PROFILES,
+  ExportProfile,
+  ReadModelRepublishedException,
+} from "../consultation-v2.service";
 import type { PublicationRefV2Dto } from "../dto/projet-v2.dto";
 import {
   EXPORT_V2_FOLDER,
@@ -96,7 +101,11 @@ export class ConsultationV2ExportGenerator {
     async function* lines() {
       let cursor: string | undefined;
       do {
-        const page = await consultation.projetsExport(profil, { limit: PAGE_SIZE, cursor });
+        const page = await consultation.projetsExport(profil, { limit: PAGE_SIZE, cursor }).catch((error: unknown) => {
+          // a read-model republished twice during one page is a refusal (the previous export stays), not a failure
+          if (error instanceof ReadModelRepublishedException) throw new ExportRefusedError([error.message]);
+          throw error;
+        });
         lue.publication ??= page.publication;
         if (
           page.publication.publieLe !== lue.publication.publieLe ||

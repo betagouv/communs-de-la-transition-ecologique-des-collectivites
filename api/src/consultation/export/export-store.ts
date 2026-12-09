@@ -14,8 +14,8 @@ export interface ExportStore {
   getJson<T>(name: string): Promise<T | null>;
   /**
    * Aborts the multipart uploads a crashed run left behind (billed until aborted): those of the
-   * whole export folder, or of one sub-folder of it (`"v2"`) so that a run never aborts the
-   * uploads of another export running at the same time.
+   * whole export folder, or of one sub-folder of it (`"v2"`). Without a folder, the uploads of
+   * every sub-folder go too, a running v2 export included: the v1 and v2 runs must not overlap.
    */
   abortIncompleteUploads(folder?: string): Promise<number>;
   presignedGetUrl(name: string, expiresInSeconds: number): Promise<string>;

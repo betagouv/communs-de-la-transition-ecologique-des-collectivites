@@ -156,7 +156,9 @@ même garde, mêmes profils, mêmes verrous que ci-dessus, appliqués à chaque 
    juridique publiée par l'ETL** (`porteur_categorie_juridique`, `beneficiaire_categorie_juridique`) :
    tant qu'elle est vide, l'API ne masque rien (l'ETL masque de son côté ces champs pour la catégorie
    1000, avec des contrôles de contrat). **La V2 ne doit pas être activée tant que le read-model ne
-   publie pas cette catégorie.**
+   publie pas cette catégorie** : elle est désactivée par défaut (`CONSULTATION_V2_ENABLED=false`,
+   toutes les routes `/consultation/v2/*` répondent 503, l'export ne fait rien) et ne s'active qu'une
+   fois la catégorie publiée par l'ETL.
 4. **Liens** : `liensProjetsPlans` et `liensProjetsFiches` ne contiennent que les liens dont le plan
    ou la fiche visé est lui-même servable à l'appelant (ouverture visible, aucune provenance
    restreinte).
@@ -168,7 +170,7 @@ Les filtres ne révèlent jamais une ligne que l'appelant ne voit pas (`financeu
 ### Export (`/consultation/v2/export`)
 
 Chaque nuit à **04:00 UTC** (une heure après l'export v1, qui annule en début de run les envois
-multipart du dossier `exports/` ; la v2 n'annule que ceux de `exports/v2/`), le Scheduler
+multipart de tout `exports/`, `v2/` compris), le Scheduler
 écrit deux fichiers JSON Lines gzippés sous `exports/v2/` : `projets-interne_etat.ndjson.gz` et
 `projets-opendata.ndjson.gz` (lignes `ouvert` seules), un projet et ses ressources par ligne, avec
 `v2/manifest.json` (date de génération, publication source, taille, SHA-256). Mêmes garde-fous que
@@ -181,6 +183,14 @@ toujours de la même publication.
 - **Pour l'ETL** : le read-model doit être publié avant 04:00 UTC pour être dans l'export du jour.
 - Variable : `CONSULTATION_V2_EXPORT_ENABLED=true` pour le run planifié (les variables Cellar sont
   celles de la v1) ; à activer en production seulement.
+- **Ne pas chevaucher** : le run v1 annule les envois multipart incomplets de tout `exports/`, y compris
+  `exports/v2/` (le run v2 n'annule que les siens). Les deux exports ne doivent donc pas tourner en
+  même temps : l'écart d'une heure doit rester supérieur à la durée du run v1.
+- Variables : `CONSULTATION_V2_ENABLED=true` (interrupteur général, voir plus haut) ;
+  `READ_MODEL_DATABASE_URL` si l'ETL écrit dans une autre base que celle de l'API : toutes les
+  lectures du read-model passent alors par un pool dédié en lecture seule
+  (`default_transaction_read_only`), alors que les habilitations (`services`) et le référentiel
+  territorial (recherche par région) restent lus dans la base de l'API.
 - Le read-model absent (staging, base neuve) : les routes répondent 503, sans effet sur le reste de l'API.
 
 ## Retrait

@@ -4,9 +4,9 @@
 // Usage:
 //   node dist/scripts/export-consultation-v2/export-consultation-v2.js --scheduled
 //                                    nightly run from cron.json, a no-op unless
-//                                    CONSULTATION_V2_EXPORT_ENABLED=true
+//                                    CONSULTATION_V2_ENABLED=true and CONSULTATION_V2_EXPORT_ENABLED=true
 //   node dist/scripts/export-consultation-v2/export-consultation-v2.js [--force]
-//                                    manual run; --force publishes an export that lost more
+//                                    manual run (needs CONSULTATION_V2_ENABLED=true); --force publishes an export that lost more
 //                                    than half of its projects (after checking why)
 
 import "dotenv/config";
@@ -21,7 +21,8 @@ import { DatabaseService } from "@database/database.service";
 import { CustomLogger } from "@logging/logger.service";
 import { ConsultationV2Service } from "@/consultation/v2/consultation-v2.service";
 import { ConsultationV2ExportGenerator } from "@/consultation/v2/export/consultation-v2-export.generator";
-import { ConsultationV2ExportJob } from "@/consultation/v2/export/consultation-v2-export.job";
+import { ConsultationV2Connection } from "@/consultation/v2/consultation-v2.connection";
+import { ConsultationV2ExportJob, exportV2SkipReason } from "@/consultation/v2/export/consultation-v2-export.job";
 import { exportStoreFromEnv } from "@/consultation/export/s3-export-store";
 
 @Module({
@@ -30,15 +31,14 @@ import { exportStoreFromEnv } from "@/consultation/export/s3-export-store";
       envFilePath: join(__dirname, `../../.env.${currentEnv}`),
     }),
   ],
-  providers: [DatabaseService, CustomLogger, ConsultationV2Service],
+  providers: [DatabaseService, CustomLogger, ConsultationV2Connection, ConsultationV2Service],
 })
 class ExportConsultationV2Module {}
 
 async function main() {
-  if (process.argv.includes("--scheduled") && process.env.CONSULTATION_V2_EXPORT_ENABLED !== "true") {
-    console.log(
-      `Consultation v2 export disabled (CONSULTATION_V2_EXPORT_ENABLED=${process.env.CONSULTATION_V2_EXPORT_ENABLED})`,
-    );
+  const skipped = exportV2SkipReason(process.argv, process.env);
+  if (skipped) {
+    console.log(skipped);
     return;
   }
   const store = exportStoreFromEnv((key) => process.env[key]);
