@@ -25,8 +25,8 @@ const toLimit = (value: string | undefined, def: number, max: number): number =>
 // Same bounds as the bulk read of the v1: pages of 200 by default, 1000 at most.
 const LIMIT = { def: 200, max: 1000 };
 
-// Metropolitan departments (01 to 95, 2A, 2B), overseas departments (971 to 976) and collectivities (98x).
-const DEPARTEMENT_REGEX = /^(0[1-9]|[1-8]\d|9[0-5]|2[AB]|97[1-6]|98\d)$/;
+// Metropolitan departments (01 to 95, 2A, 2B), overseas departments (971 to 978) and collectivities (98x).
+const DEPARTEMENT_REGEX = /^(0[1-9]|[1-8]\d|9[0-5]|2[AB]|97[1-8]|98\d)$/;
 const REGION_REGEX = /^\d{2,3}$/;
 const SIREN_REGEX = /^\d{9}$/;
 const ANNEE_MIN = 1900;
@@ -84,7 +84,9 @@ const REGIME =
   "fiches d'action). Deux verrous se combinent, fail-closed : la ligne (`ouverture` : `ouvert` et `public_sans_licence` " +
   "pour tous, `interne` pour les services de l'État habilités ; `bloque`, null et toute valeur inconnue ne sont servis à " +
   "personne) et le champ (niveau É du schéma réservé aux services de l'État ; personnes physiques §7.3 : ni identifiants " +
-  "du porteur ou du bénéficiaire, ni adresse ni coordonnées). Une ligne tracée dans une source restreinte pour l'appelant " +
+  "du porteur ou du bénéficiaire, ni adresse ni coordonnées, pour la catégorie juridique 1000 ; cette protection dépend de " +
+  "`porteurCategorieJuridique` tel que publié par l'ETL et ne s'applique pas tant qu'il est vide : la V2 ne doit pas être " +
+  "activée tant que le read-model ne le publie pas). Une ligne tracée dans une source restreinte pour l'appelant " +
   "est exclue. Le champ `ouverture` dit ce qui peut être republié.";
 
 @ApiBearerAuth()

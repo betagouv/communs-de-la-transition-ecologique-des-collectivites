@@ -61,10 +61,15 @@ const RELATIONS_REQUISES = [
   "participations",
   "liens_projets_plans",
   "liens_projets_fiches",
+  "plans_transition",
+  "fiches_action",
   "_publication",
 ].map((table) => `${SCHEMA}.${table}`);
 
 const OBJET_PROJET = "Projet opérationnel";
+const OBJET_FINANCEMENT = "Financement";
+const OBJET_PLAN = "Plan de transition";
+const OBJET_FICHE = "Fiche action";
 
 // Bound arrays (each value as a parameter, never interpolated).
 const textArray = (values: readonly string[]): SQL =>
@@ -176,24 +181,34 @@ export class ConsultationV2Service {
   }
 
   private async page(params: ProjetsV2Params, acces: Acces): Promise<ProjetsV2Response> {
+    // The ETL swaps the read-model atomically, but a page is several queries: the publication is
+    // read before and after it, and a page that straddles two publications is read again, once.
+    for (let essai = 0; essai < 2; essai++) {
+      const avant = await this.publicationRef();
+      const page = await this.readPage(params, acces);
+      const apres = await this.publicationRef();
+      if (avant.publieLe === apres.publieLe && avant.empreinte === apres.empreinte) {
+        return { ...page, publication: avant };
+      }
+    }
+    throw new ServiceUnavailableException("Read-model republié pendant la lecture, réessayer");
+  }
+
+  private async readPage(params: ProjetsV2Params, acces: Acces): Promise<Omit<ProjetsV2Response, "publication">> {
     const { limit } = params;
     const after = params.cursor ? decodeCursorV2(params.cursor) : null;
     const filtres = await this.filterConditions(params, acces);
-    const [rows, publication] = await Promise.all([
-      this.query<JsonRow>(sql`
-        SELECT to_jsonb(p) AS d FROM read_model.projets_operationnels p
-        WHERE ${this.projetVisible(acces)} AND ${filtres}
-          ${after ? sql`AND p.id > ${after}::uuid` : sql``}
-        ORDER BY p.id
-        LIMIT ${limit + 1}`),
-      this.publicationRef(),
-    ]);
+    const rows = await this.query<JsonRow>(sql`
+      SELECT to_jsonb(p) AS d FROM read_model.projets_operationnels p
+      WHERE ${this.projetVisible(acces)} AND ${filtres}
+        ${after ? sql`AND p.id > ${after}::uuid` : sql``}
+      ORDER BY p.id
+      LIMIT ${limit + 1}`);
     const page = rows.slice(0, limit).map((r) => r.d);
     return {
       data: await this.hydrate(page, acces),
       limit,
       nextCursor: rows.length > limit ? encodeCursorV2(page[page.length - 1].id as string) : null,
-      publication,
     };
   }
 
@@ -202,15 +217,27 @@ export class ConsultationV2Service {
     if (rows.length === 0) return [];
     const projetIds = rows.map((r) => r.id as string);
     const [financements, classifications, localisations, participations, liensPlans, liensFiches] = await Promise.all([
-      this.children("financements", projetIds, acces, sql`x.date_decision NULLS LAST, x.id`, true),
+      this.children("financements", projetIds, acces, sql`x.date_decision NULLS LAST, x.id`, {
+        sourceDe: OBJET_FINANCEMENT,
+      }),
       this.children("classifications", projetIds, acces, sql`x.nomenclature, x.code`),
       this.children("localisations", projetIds, acces, sql`x.ban_id, x.adresse, x.latitude`),
       this.children("participations", projetIds, acces, sql`x.programme`),
-      this.children("liens_projets_plans", projetIds, acces, sql`x.plan_transition_id`),
-      this.children("liens_projets_fiches", projetIds, acces, sql`x.fiche_action_id`),
+      this.children("liens_projets_plans", projetIds, acces, sql`x.plan_transition_id`, {
+        cible: { table: "plans_transition", colonne: "plan_transition_id", objetType: OBJET_PLAN },
+      }),
+      this.children("liens_projets_fiches", projetIds, acces, sql`x.fiche_action_id`, {
+        cible: { table: "fiches_action", colonne: "fiche_action_id", objetType: OBJET_FICHE },
+      }),
     ]);
     const financementIds = [...financements.values()].flat().map((f) => f.id as string);
-    const provenances = await this.provenances([...projetIds, ...financementIds], acces);
+    const provenances = await this.provenances(
+      [
+        [OBJET_PROJET, projetIds],
+        [OBJET_FINANCEMENT, financementIds],
+      ],
+      acces,
+    );
 
     return rows.map((row) => {
       const id = row.id as string;
@@ -230,44 +257,63 @@ export class ConsultationV2Service {
     });
   }
 
-  // `table` and `order` are constants of this file, never request data.
+  // `table` and `order` are constants of this file, never request data. `sourceDe`: the rows are
+  // dropped when their own trace is in a restricted source. `cible`: the rows are links, kept only
+  // when the plan or fiche they point to is itself servable to the caller.
   private async children(
     table: string,
     projetIds: string[],
     acces: Acces,
     order: SQL,
-    withSources = false,
+    options: { sourceDe?: string; cible?: { table: string; colonne: string; objetType: string } } = {},
   ): Promise<Map<string, ReadModelRow[]>> {
+    const { sourceDe, cible } = options;
+    const cibleCondition = cible
+      ? sql`AND EXISTS (
+          SELECT 1 FROM ${sql.raw(`${SCHEMA}.${cible.table}`)} cible
+          WHERE cible.id = ${sql.raw(`x.${cible.colonne}`)}
+            AND cible.ouverture = ANY(${textArray(acces.ouvertures)})
+            AND ${this.sourceAutorisee(sql`cible.id`, acces, cible.objetType)})`
+      : sql``;
     const rows = await this.query<ChildRow>(sql`
       SELECT x.projet_operationnel_id AS pid, to_jsonb(x) AS d
       FROM ${sql.raw(`${SCHEMA}.${table}`)} x
       WHERE x.projet_operationnel_id = ANY(${uuidArray(projetIds)})
         AND x.ouverture = ANY(${textArray(acces.ouvertures)})
-        ${withSources ? sql`AND ${this.sourceAutorisee(sql`x.id`, acces)}` : sql``}
+        ${sourceDe ? sql`AND ${this.sourceAutorisee(sql`x.id`, acces, sourceDe)}` : sql``}
+        ${cibleCondition}
       ORDER BY ${order}`);
     return groupBy(rows);
   }
 
-  private async provenances(objetIds: string[], acces: Acces): Promise<Map<string, ReadModelRow[]>> {
-    const rows = await this.query<ChildRow>(sql`
-      SELECT x.objet_id AS pid, to_jsonb(x) AS d
-      FROM read_model.provenances x
-      WHERE x.objet_id = ANY(${uuidArray(objetIds)}) AND x.ouverture = ANY(${textArray(acces.ouvertures)})
-      ORDER BY x.provenance, x.id_source`);
-    return groupBy(rows);
+  // Provenances of objects of given types, on the primary key (objet_type, objet_id).
+  private async provenances(parType: [string, string[]][], acces: Acces): Promise<Map<string, ReadModelRow[]>> {
+    const lots = await Promise.all(
+      parType
+        .filter(([, ids]) => ids.length > 0)
+        .map(([type, ids]) =>
+          this.query<ChildRow>(sql`
+            SELECT x.objet_id AS pid, to_jsonb(x) AS d
+            FROM read_model.provenances x
+            WHERE x.objet_type = ${type} AND x.objet_id = ANY(${uuidArray(ids)})
+              AND x.ouverture = ANY(${textArray(acces.ouvertures)})
+            ORDER BY x.provenance, x.id_source`),
+        ),
+    );
+    return groupBy(lots.flat());
   }
 
   // Line access of a project: whitelisted `ouverture`, and no trace in a restricted source.
   private projetVisible(acces: Acces): SQL {
-    return sql`p.ouverture = ANY(${textArray(acces.ouvertures)}) AND ${this.sourceAutorisee(sql`p.id`, acces)}`;
+    return sql`p.ouverture = ANY(${textArray(acces.ouvertures)}) AND ${this.sourceAutorisee(sql`p.id`, acces, OBJET_PROJET)}`;
   }
 
   // An object is dropped as soon as one of its traces comes from a source restricted for the caller.
-  private sourceAutorisee(objetId: SQL, acces: Acces): SQL {
+  private sourceAutorisee(objetId: SQL, acces: Acces, objetType: string): SQL {
     if (acces.interdites.length === 0) return sql`true`;
     return sql`NOT EXISTS (
       SELECT 1 FROM read_model.provenances interdite
-      WHERE interdite.objet_id = ${objetId} AND interdite.provenance = ANY(${textArray(acces.interdites)}))`;
+      WHERE interdite.objet_type = ${objetType} AND interdite.objet_id = ${objetId} AND interdite.provenance = ANY(${textArray(acces.interdites)}))`;
   }
 
   private async filterConditions(filters: ProjetsV2Filters, acces: Acces): Promise<SQL> {
@@ -311,7 +357,7 @@ export class ConsultationV2Service {
         SELECT 1 FROM read_model.financements f
         WHERE f.projet_operationnel_id = p.id
           AND f.ouverture = ANY(${textArray(acces.ouvertures)})
-          AND ${this.sourceAutorisee(sql`f.id`, acces)}
+          AND ${this.sourceAutorisee(sql`f.id`, acces, OBJET_FINANCEMENT)}
           AND ${sql.join(surLaMemeAide, sql` AND `)})`);
     }
     return conditions.length > 0 ? sql.join(conditions, sql` AND `) : sql`true`;

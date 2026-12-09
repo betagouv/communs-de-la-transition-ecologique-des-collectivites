@@ -3,6 +3,7 @@ import {
   Acces,
   decodeCursorV2,
   departementDeCommune,
+  estPersonnePhysique,
   encodeCursorV2,
   splitImplantation,
   toFinancementV2,
@@ -89,6 +90,17 @@ describe("toProjetV2", () => {
     expect(dto.porteurSiren).toBeNull();
     expect(dto.porteurRna).toBeNull();
     expect(dto.porteurCategorieJuridique).toBe("1000");
+  });
+});
+
+describe("natural persons when the category is not published", () => {
+  it("masks nothing: the protection depends on the juridical category published by the ETL", () => {
+    const dto = toProjetV2({ ...PROJET, porteur_categorie_juridique: null, porteur_rna: "W123" }, INTERNE);
+    expect(dto).toMatchObject({ porteurSiret: "21750001600019", porteurSiren: "217500016", porteurRna: "W123" });
+    expect(toLocalisationV2({ adresse: "1 rue X", latitude: 1 }, estPersonnePhysique(null))).toMatchObject({
+      adresse: "1 rue X",
+      latitude: 1,
+    });
   });
 });
 

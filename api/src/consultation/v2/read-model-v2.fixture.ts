@@ -1,6 +1,6 @@
 // Test fixture: the read-model tables as the ETL publishes them. DDL taken from
 // `sql/read_model_v1.sql` of api-projets-collectivites-etl at commit ce72dbc (column names and
-// order; the types are those the build query gives them), and `read_model._publication` from
+// order, except plans_transition and fiches_action, reduced to the columns the API reads; the types are those the build query gives them), and `read_model._publication` from
 // `publier()` in `src/etl/readmodel.py` of the same commit. Rows are fictitious.
 //
 // The read-model is built by the ETL, not by our migrations: absent wherever it has not run.
@@ -140,6 +140,9 @@ export const READ_MODEL_DDL = [
         date_collecte date,
         ouverture text
       )`,
+  // targets of the links: only the columns the API reads (id, ouverture), the ETL tables have more
+  sql`CREATE TABLE read_model.plans_transition (id uuid PRIMARY KEY, nom text, ouverture text, _source text)`,
+  sql`CREATE TABLE read_model.fiches_action (id uuid PRIMARY KEY, nom text, ouverture text, _source text)`,
   sql`CREATE TABLE read_model._publication (
         publie_le timestamptz,
         schema_commun text,

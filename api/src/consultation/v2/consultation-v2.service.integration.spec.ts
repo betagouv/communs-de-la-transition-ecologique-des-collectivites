@@ -299,20 +299,37 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         origine: "Publié",
         ouverture: "ouvert",
       });
-      await insert("liens_projets_plans", {
-        projet_operationnel_id: ECOLE,
-        plan_transition_id: uuid(800),
-        statut_lien: "Confirmé",
-        origine: "Publié",
-        ouverture: "ouvert",
-      });
-      await insert("liens_projets_fiches", {
-        projet_operationnel_id: ECOLE,
-        fiche_action_id: uuid(850),
-        statut_lien: "Confirmé",
-        origine: "Publié",
-        ouverture: "ouvert",
-      });
+      for (const [id, ouverture] of [
+        [uuid(800), "ouvert"],
+        [uuid(801), "interne"], // target not open to a caller without scope
+        [uuid(802), "ouvert"], // target traced in a restricted source
+        [uuid(803), "bloque"],
+      ]) {
+        await insert("plans_transition", { id, nom: "plan", ouverture });
+        await insert("liens_projets_plans", {
+          projet_operationnel_id: ECOLE,
+          plan_transition_id: id,
+          statut_lien: "Confirmé",
+          origine: "Publié",
+          ouverture: "ouvert",
+        });
+      }
+      for (const [id, ouverture] of [
+        [uuid(850), "ouvert"],
+        [uuid(851), "ouvert"], // target traced in a restricted source
+        [uuid(852), "interne"],
+      ]) {
+        await insert("fiches_action", { id, nom: "fiche", ouverture });
+        await insert("liens_projets_fiches", {
+          projet_operationnel_id: ECOLE,
+          fiche_action_id: id,
+          statut_lien: "Confirmé",
+          origine: "Publié",
+          ouverture: "ouvert",
+        });
+      }
+      await provenance("Plan de transition", uuid(802), "communs-pvd", "pvd-plan");
+      await provenance("Fiche action", uuid(851), "fiches-projets", "tet-fiche");
 
       await db.insert(refRegions).values([
         { code: "11", nom: "Île-de-France" },
@@ -419,12 +436,8 @@ describe("ConsultationV2Service (integration, read-model)", () => {
           expect.objectContaining({ adresse: "1 rue de l'École", latitude: 48.85, communeInsee: "75056" }),
         ]);
         expect(ecole.participations).toEqual([expect.objectContaining({ programme: "PVD", millesime: 2024 })]);
-        expect(ecole.liensProjetsPlans).toEqual([
-          expect.objectContaining({ planTransitionId: uuid(800), statutLien: "Confirmé" }),
-        ]);
-        expect(ecole.liensProjetsFiches).toEqual([
-          expect.objectContaining({ ficheActionId: uuid(850), statutLien: "Confirmé" }),
-        ]);
+        expect(ecole.liensProjetsPlans[0]).toMatchObject({ planTransitionId: uuid(800), statutLien: "Confirmé" });
+        expect(ecole.liensProjetsFiches[0]).toMatchObject({ ficheActionId: uuid(850), statutLien: "Confirmé" });
       });
 
       it("never nests the classifications of a fiche, and leaves resources empty when there is none", async () => {
@@ -559,6 +572,70 @@ describe("ConsultationV2Service (integration, read-model)", () => {
           expect(mixte.financements.map((f) => f.id)).toEqual([MIXTE_INTERNE]);
         } finally {
           await testDbService.database.execute(sql`DELETE FROM read_model.provenances WHERE id_source = 'pvd-1'`);
+        }
+      });
+    });
+
+    describe("links to plans and fiches", () => {
+      const liens = async (caller: string) => {
+        const ecole = (await lire({}, caller)).data.find((p) => p.id === ECOLE)!;
+        return [
+          ecole.liensProjetsPlans.map((l) => l.planTransitionId),
+          ecole.liensProjetsFiches.map((l) => l.ficheActionId),
+        ];
+      };
+
+      it("serves only the links whose target the caller may see", async () => {
+        await expect(liens(SANS_SCOPE)).resolves.toEqual([[uuid(800)], [uuid(850)]]);
+      });
+
+      it("serves an interne target to a holder of interne_etat, never a blocked or restricted one", async () => {
+        await expect(liens(TURGOT)).resolves.toEqual([
+          [uuid(800), uuid(801)],
+          [uuid(850), uuid(852)],
+        ]);
+      });
+    });
+
+    describe("consistent read of a publication", () => {
+      const republier = (empreinte: string) =>
+        testDbService.database.execute(sql`UPDATE read_model._publication SET empreinte = ${empreinte}`);
+      const empreinteInitiale = "abc123";
+
+      afterEach(() => republier(empreinteInitiale));
+
+      // simulates the ETL swap while a page is being read: the publication changes during hydration
+      const bascule = (fois: number) => {
+        const original = (service as unknown as { hydrate: (...a: unknown[]) => Promise<unknown> }).hydrate.bind(
+          service,
+        );
+        let restantes = fois;
+        return jest
+          .spyOn(service as unknown as { hydrate: (...a: unknown[]) => Promise<unknown> }, "hydrate")
+          .mockImplementation(async (...args: unknown[]) => {
+            if (restantes-- > 0) await republier(`nouvelle-${restantes}`);
+            return original(...args);
+          });
+      };
+
+      it("rereads the page once when the read-model is republished during it", async () => {
+        const spy = bascule(1);
+        try {
+          const page = await lire({});
+          expect(page.publication.empreinte).toBe("nouvelle-0");
+          expect(ids(page.data)).toEqual(VISIBLES_SANS_SCOPE);
+          expect(spy).toHaveBeenCalledTimes(2);
+        } finally {
+          spy.mockRestore();
+        }
+      });
+
+      it("answers 503 when it is republished again during the second read", async () => {
+        const spy = bascule(2);
+        try {
+          await expect(lire({})).rejects.toBeInstanceOf(ServiceUnavailableException);
+        } finally {
+          spy.mockRestore();
         }
       });
     });
