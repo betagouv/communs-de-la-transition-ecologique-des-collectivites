@@ -228,7 +228,9 @@ export class ProjetV2Dto {
   dateFinReelle!: string | null;
   @str("SIRET du porteur. Jamais servi pour une personne physique (catégorie juridique 1000).")
   porteurSiret!: string | null;
-  @str("SIREN du porteur (tiré de `porteurSiret`). Jamais servi pour une personne physique.")
+  @str(
+    "SIREN du porteur (colonne `porteur_siren` du read-model, à défaut le préfixe d'un SIRET de 14 chiffres ; renseigné aussi quand la source ne publie que le SIREN). Jamais servi pour une personne physique.",
+  )
   porteurSiren!: string | null;
   @str("Jamais servi pour une personne physique.")
   porteurRna!: string | null;

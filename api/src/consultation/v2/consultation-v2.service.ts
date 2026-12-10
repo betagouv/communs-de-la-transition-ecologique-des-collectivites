@@ -347,7 +347,7 @@ export class ConsultationV2Service {
     if (filters.porteurSiren) {
       // the SIREN of a sole trader is never served (§7.3), so it must not be searchable either
       conditions.push(
-        sql`left(p.porteur_siret, 9) = ${filters.porteurSiren}
+        sql`coalesce(p.porteur_siren, CASE WHEN p.porteur_siret ~ '^[0-9]{14}$' THEN left(p.porteur_siret, 9) END) = ${filters.porteurSiren}
           AND coalesce(p.porteur_categorie_juridique, '') <> ${CATEGORIE_PERSONNE_PHYSIQUE}`,
       );
     }
@@ -434,7 +434,10 @@ export class ConsultationV2Service {
     this.assertActive();
     if (this.readModelDisponible) return;
     const [{ present }] = await this.query<{ present: boolean }>(
-      sql`SELECT bool_and(to_regclass(r) IS NOT NULL) AS present FROM unnest(${textArray(RELATIONS_REQUISES)}) AS r`,
+      sql`SELECT bool_and(to_regclass(r) IS NOT NULL) AND EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'read_model' AND table_name = 'projets_operationnels' AND column_name = 'porteur_siren'
+      ) AS present FROM unnest(${textArray(RELATIONS_REQUISES)}) AS r`,
     );
     if (!present) {
       throw new ServiceUnavailableException("Read-model indisponible dans cet environnement");
