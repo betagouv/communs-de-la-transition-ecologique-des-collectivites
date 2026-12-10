@@ -87,7 +87,7 @@ const REGIME =
   "du porteur ou du bénéficiaire, ni adresse ni coordonnées, pour la catégorie juridique 1000 ; cette protection dépend de " +
   "`porteurCategorieJuridique` tel que publié par l'ETL et ne s'applique pas tant qu'il est vide : la V2 ne doit pas être " +
   "activée tant que le read-model ne le publie pas). Une ligne tracée dans une source restreinte pour l'appelant " +
-  "est exclue. Le champ `ouverture` dit ce qui peut être republié. Le read-model contient aussi des lignes `bloque` : elles ne sont jamais servies.";
+  "est exclue. Le champ `ouverture` dit ce qui peut être republié.";
 
 @ApiBearerAuth()
 @ApiTags("Consultation v2")

@@ -91,6 +91,32 @@ describe("ConsultationV2Service with READ_MODEL_DATABASE_URL (integration)", () 
     expect((await service.projets({ limit: 10 }, "Recoco")).data).toHaveLength(1);
   });
 
+  it("is a 503 when the tables exist but porteur_siren (ETL PR #2) does not", async () => {
+    await externe.query("ALTER TABLE read_model.projets_operationnels DROP COLUMN porteur_siren");
+    try {
+      const fresh = new ConsultationV2Service(connection);
+      await expect(fresh.projets({ limit: 10 }, "Recoco")).rejects.toThrow("Read-model indisponible");
+      await expect(fresh.publication("Recoco")).rejects.toThrow("Read-model indisponible");
+    } finally {
+      await externe.query("ALTER TABLE read_model.projets_operationnels ADD COLUMN porteur_siren text");
+    }
+  });
+
+  it("turns a column that disappears after a first success into a 503, then recovers", async () => {
+    await expect(service.projets({ limit: 10 }, "Recoco")).resolves.toBeDefined(); // caches the availability
+    await externe.query("ALTER TABLE read_model.projets_operationnels DROP COLUMN porteur_siren");
+    try {
+      await expect(service.projets({ limit: 10, porteurSiren: "217500016" }, "Recoco")).rejects.toThrow(
+        "Read-model indisponible",
+      );
+      // the availability is rechecked, not trusted
+      await expect(service.projets({ limit: 10 }, "Recoco")).rejects.toThrow("Read-model indisponible");
+    } finally {
+      await externe.query("ALTER TABLE read_model.projets_operationnels ADD COLUMN porteur_siren text");
+    }
+    await expect(service.projets({ limit: 10 }, "Recoco")).resolves.toBeDefined();
+  });
+
   it("is a 503 where the other database has no read-model", async () => {
     await externe.query("DROP SCHEMA read_model CASCADE");
     const fresh = new ConsultationV2Service(connection);

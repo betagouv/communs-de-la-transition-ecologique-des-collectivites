@@ -9,7 +9,7 @@ const date = (description?: string) =>
 const strList = (description?: string) => ApiProperty({ type: [String], description });
 
 const OUVERTURE =
-  "`ouvert` (republiable), `public_sans_licence` (public, sans licence de réutilisation) ou `interne` (services de l'État habilités).";
+  "`ouvert` (republiable), `public_sans_licence` (public, sans licence de réutilisation) ou `interne` (services de l'État habilités). Le read-model contient aussi des lignes `bloque` : elles ne sont jamais servies.";
 const ORIGINE = "`Déclaré`, `Instruit`, `Publié` ou `Calculé`.";
 
 export class ProvenanceV2Dto {

@@ -1,7 +1,8 @@
-// Test fixture: the read-model tables as the ETL publishes them. DDL taken from
-// `sql/read_model_v1.sql` of api-projets-collectivites-etl at commit ce72dbc (column names and
-// order, except plans_transition and fiches_action, reduced to the columns the API reads; the types are those the build query gives them), and `read_model._publication` from
-// `publier()` in `src/etl/readmodel.py` of the same commit. Rows are fictitious.
+// Test fixture: the read-model tables as the ETL publishes them, including the `porteur_siren`
+// column added by ETL PR #2. DDL mirrors `sql/read_model_v1.sql` of api-projets-collectivites-etl
+// (column names and order, except plans_transition and fiches_action, reduced to the columns the API
+// reads; the types are those the build query gives them), and `read_model._publication` mirrors
+// `publier()` in `src/etl/readmodel.py`. Rows are fictitious.
 //
 // The read-model is built by the ETL, not by our migrations: absent wherever it has not run.
 import { sql } from "drizzle-orm";
