@@ -190,6 +190,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         budget_previsionnel_ht: 200000,
         date_debut_prevue: "2026-03-01",
         porteur_siret: "21750001600019",
+        porteur_siren: "21750", // malformed: the projection and the filter both fall back to the SIRET
         porteur_type_acteur: "Commune",
         collectivite_responsable_siren: PARIS_SIREN,
         implantation: ["COM-75056"],
@@ -225,6 +226,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       await projet(TET, "Fiche TeT", { implantation: ["COM-75056"] });
       await projet(MIXTE, "Projet aux lignes mêlées", {
         porteur_siret: "21750001600019",
+        porteur_siren: "", // empty: same fallback
         collectivite_responsable_siren: PARIS_SIREN,
         implantation: ["COM-75056"],
       });
@@ -524,6 +526,14 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(ids((await lire({ collectiviteResponsableSiren: PARIS_SIREN })).data)).toEqual([ECOLE, MIXTE]);
         expect(ids((await lire({ collectiviteResponsableSiren: LYON_SIREN })).data)).toEqual([STATION]);
         expect(ids((await lire({ porteurSiren: "123456789" })).data)).toEqual([]);
+      });
+
+      it("porteurSiren searches what the projection serves when porteur_siren is malformed or empty", async () => {
+        expect(ids((await lire({ porteurSiren: PARIS_SIREN })).data)).toEqual([ECOLE, MIXTE]);
+        expect(ids((await lire({ porteurSiren: "21750" }, TURGOT)).data)).toEqual([]);
+        const tous = (await lire({}, TURGOT)).data;
+        expect(tous.find((p) => p.id === ECOLE)?.porteurSiren).toBe(PARIS_SIREN);
+        expect(tous.find((p) => p.id === MIXTE)?.porteurSiren).toBe(PARIS_SIREN);
       });
 
       it("porteurSiren finds a project whose source publishes only the SIREN", async () => {

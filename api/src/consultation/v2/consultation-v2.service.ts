@@ -58,6 +58,15 @@ export interface ProjetsV2Params extends ProjetsV2Filters {
 
 const SCHEMA = "read_model";
 
+/** PostgreSQL 42703 (undefined column) or 42P01 (undefined table), possibly wrapped by the driver. */
+function isUndefinedRelation(error: unknown): boolean {
+  for (let e: unknown = error, depth = 0; e && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
+    const code = (e as { code?: string }).code;
+    if (code === "42703" || code === "42P01") return true;
+  }
+  return false;
+}
+
 // The read-model is built by the ETL, not by our migrations: absent wherever it has not run.
 const RELATIONS_REQUISES = [
   "projets_operationnels",
@@ -130,6 +139,11 @@ export class ConsultationV2Service {
       if (isUnreachable(error)) {
         console.error("Read-model unreachable:", (error as { code?: string }).code ?? "no code");
         throw new ServiceUnavailableException("Read-model injoignable ou trop lent, réessayer");
+      }
+      // the ETL republishes by schema swap: a table or column that disappeared is "unavailable", and is rechecked
+      if (isUndefinedRelation(error)) {
+        this.readModelDisponible = false;
+        throw new ServiceUnavailableException("Read-model indisponible dans cet environnement");
       }
       throw error;
     }
@@ -347,7 +361,8 @@ export class ConsultationV2Service {
     if (filters.porteurSiren) {
       // the SIREN of a sole trader is never served (§7.3), so it must not be searchable either
       conditions.push(
-        sql`coalesce(p.porteur_siren, CASE WHEN p.porteur_siret ~ '^[0-9]{14}$' THEN left(p.porteur_siret, 9) END) = ${filters.porteurSiren}
+        sql`(CASE WHEN p.porteur_siren ~ '^[0-9]{9}$' THEN p.porteur_siren
+            WHEN p.porteur_siret ~ '^[0-9]{14}$' THEN left(p.porteur_siret, 9) END) = ${filters.porteurSiren}
           AND coalesce(p.porteur_categorie_juridique, '') <> ${CATEGORIE_PERSONNE_PHYSIQUE}`,
       );
     }
