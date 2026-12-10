@@ -98,9 +98,10 @@ export const registreImmatriculationToSilverProjetsOperationnels = registreSchem
       foreignColumns: [registreImmatriculations.numero],
     }),
     index("idx_immatriculation_to_silver_immatriculation_numero").on(t.immatriculationNumero),
-    uniqueIndex("idx_immatriculation_to_silver_identifiant_externe_source").on(
-      t.silverProjetsOperationnelsIdentifiantExterne,
+    // Source first so that queries filtered on the source alone can use this index.
+    uniqueIndex("idx_immatriculation_to_silver_source_identifiant_externe").on(
       t.silverProjetsOperationnelsSource,
+      t.silverProjetsOperationnelsIdentifiantExterne,
     ),
   ],
 );

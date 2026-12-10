@@ -22,23 +22,23 @@ const BATCH_SIZE = 1000;
 
 interface SilverProjetOperationnel extends Record<string, unknown> {
   identifiant_externe: string;
-  source: string;
 }
 
-// Immatricule up to BATCH_SIZE silver projets that are not immatriculés yet, and don't appear in matching pairs
-// returns how many were immatriculés: 0 means none were left.
-async function immatriculerProjetsSansDoublons(db: NodePgDatabase): Promise<number> {
+// Immatricule, in batches of BATCH_SIZE, the silver projets of the given source that are not
+// immatriculés yet. Returns how many were immatriculés.
+async function immatriculerProjetsSansDoublons(db: NodePgDatabase, source: string): Promise<number> {
   let total = 0;
   // Each batch only contains projets that are not immatriculés yet, so the loop stops once
   // they all are.
   for (;;) {
     const { rows } = await db.execute<SilverProjetOperationnel>(sql`
-      SELECT p.identifiant_externe, p.source FROM silver.projets_operationnels p
+      SELECT p.identifiant_externe FROM silver.projets_operationnels p
       WHERE NOT EXISTS (
         SELECT 1 FROM registre.immatriculation_to_silver_projets_operationnels l
         WHERE l.silver_projets_operationnels_identifiant_externe = p.identifiant_externe
-          AND l.silver_projets_operationnels_source = p.source
+          AND l.silver_projets_operationnels_source = ${source}
       )
+      AND p.source = ${source}
       LIMIT ${BATCH_SIZE}
     `);
 
@@ -51,14 +51,14 @@ async function immatriculerProjetsSansDoublons(db: NodePgDatabase): Promise<numb
     const projets = rows.map((silverProjetOperationnel) => ({ ...silverProjetOperationnel, numero: generateNumero() }));
     await db.transaction(async (tx) => {
       await tx.insert(registreImmatriculations).values(
-        projets.map(({ numero, identifiant_externe, source }) => ({
+        projets.map(({ numero, identifiant_externe }) => ({
           numero,
           identifiantExterne: identifiant_externe,
           source,
         })),
       );
       await tx.insert(registreImmatriculationToSilverProjetsOperationnels).values(
-        projets.map(({ numero, identifiant_externe, source }) => ({
+        projets.map(({ numero, identifiant_externe }) => ({
           immatriculationNumero: numero,
           silverProjetsOperationnelsIdentifiantExterne: identifiant_externe,
           silverProjetsOperationnelsSource: source,
@@ -71,7 +71,7 @@ async function immatriculerProjetsSansDoublons(db: NodePgDatabase): Promise<numb
       break;
     }
     total += count;
-    console.log(`${total} projets opérationnels silver immatriculés`);
+    console.log(`[${source}] ${total} projets opérationnels silver immatriculés`);
   }
   return total;
 }
@@ -146,7 +146,7 @@ async function immatriculerPaire(db: NodePgDatabase, paireCandidate: PaireCandid
 // The paires are processed one after the other, so a projet that appears in several paires
 // (A-B then B-C) passes its numero on. Returns the number of paires for which something was written.
 async function immatriculerPairesCandidates(db: NodePgDatabase): Promise<number> {
-  console.log("Immatriculation des paires candidates")
+  console.log("Immatriculation des paires candidates");
   const { rows: pairesCandidates } = await db.execute<PaireCandidate>(sql`
     SELECT pc.identifiant_externe_a, pc.source_a, pc.identifiant_externe_b, pc.source_b
     FROM gold.paires_candidates pc
@@ -189,7 +189,12 @@ async function main() {
   const db = drizzle(pool);
   try {
     await immatriculerPairesCandidates(db);
-    await immatriculerProjetsSansDoublons(db);
+    const { rows: sourceRows } = await db.execute<{ source: string }>(sql`
+      SELECT DISTINCT source FROM silver.projets_operationnels
+    `);
+    // Sources run in parallel: each one only reads and writes its own projets, so they don't
+    // conflict. The pool caps how many queries actually run at the same time.
+    await Promise.allSettled(sourceRows.map(({ source }) => immatriculerProjetsSansDoublons(db, source)));
   } finally {
     await pool.end();
   }
