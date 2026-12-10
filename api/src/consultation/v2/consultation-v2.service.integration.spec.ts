@@ -205,6 +205,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       });
       await projet(CRTE, "Contrat CRTE", {
         ouverture: "interne",
+        porteur_siren: BORDEAUX_SIREN, // SIREN-only publisher (DGCL): no SIRET
         collectivite_responsable_siren: BORDEAUX_SIREN,
         implantation: ["COM-33063"],
       });
@@ -216,6 +217,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       await projet(SANS_OUVERTURE, "Projet sans ouverture", { ouverture: null, implantation: ["COM-75056"] });
       await projet(ARTISAN, "Atelier d'un artisan", {
         porteur_siret: "12345678900019",
+        porteur_siren: "123456789",
         porteur_rna: "W751000001",
         porteur_categorie_juridique: "1000",
         implantation: ["COM-75056"],
@@ -522,6 +524,12 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(ids((await lire({ collectiviteResponsableSiren: PARIS_SIREN })).data)).toEqual([ECOLE, MIXTE]);
         expect(ids((await lire({ collectiviteResponsableSiren: LYON_SIREN })).data)).toEqual([STATION]);
         expect(ids((await lire({ porteurSiren: "123456789" })).data)).toEqual([]);
+      });
+
+      it("porteurSiren finds a project whose source publishes only the SIREN", async () => {
+        expect(ids((await lire({ porteurSiren: BORDEAUX_SIREN }, TURGOT)).data)).toEqual([CRTE]);
+        const crte = (await lire({}, TURGOT)).data.find((p) => p.id === CRTE)!;
+        expect(crte).toMatchObject({ porteurSiret: null, porteurSiren: BORDEAUX_SIREN });
       });
 
       it("provenance: a project traced in that source", async () => {

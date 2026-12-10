@@ -29,6 +29,7 @@ export const READ_MODEL_DDL = [
         date_debut_reelle date,
         date_fin_reelle date,
         porteur_siret text,
+        porteur_siren text,
         porteur_rna text,
         porteur_categorie_juridique text,
         porteur_type_acteur text,

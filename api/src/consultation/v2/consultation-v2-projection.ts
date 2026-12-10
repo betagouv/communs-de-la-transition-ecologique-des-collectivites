@@ -125,7 +125,13 @@ export function departementDeCommune(insee: string): string {
 export const estPersonnePhysique = (categorieJuridique: unknown): boolean =>
   categorieJuridique === CATEGORIE_PERSONNE_PHYSIQUE;
 
-const sirenDe = (siret: unknown): string | null => (typeof siret === "string" ? siret.slice(0, 9) : null);
+/** The read-model `porteur_siren` first (the only source for a SIREN-only publisher such as the DGCL), else the prefix of a well-formed SIRET. */
+const sirenDuPorteur = (row: ReadModelRow): string | null => {
+  if (typeof row.porteur_siren === "string" && /^\d{9}$/.test(row.porteur_siren)) return row.porteur_siren;
+  return typeof row.porteur_siret === "string" && /^\d{14}$/.test(row.porteur_siret)
+    ? row.porteur_siret.slice(0, 9)
+    : null;
+};
 
 /** Project row → schema v1 object, without its nested resources. */
 export function toProjetV2(row: ReadModelRow, acces: Acces): ProjetV2Dto {
@@ -135,7 +141,7 @@ export function toProjetV2(row: ReadModelRow, acces: Acces): ProjetV2Dto {
     ...pick(row, PROJET_P),
     // §7.3: nothing identifies a sole trader, whose SIRET diffusibility the read-model does not carry
     porteurSiret: physique ? null : ((row.porteur_siret as string | null) ?? null),
-    porteurSiren: physique ? null : sirenDe(row.porteur_siret),
+    porteurSiren: physique ? null : sirenDuPorteur(row),
     porteurRna: physique ? null : ((row.porteur_rna as string | null) ?? null),
     communesImplantation: communes,
     departementsImplantation: departements,

@@ -93,6 +93,24 @@ describe("toProjetV2", () => {
   });
 });
 
+describe("porteurSiren", () => {
+  it("serves the read-model porteur_siren, even when the source gives no SIRET", () => {
+    const dto = toProjetV2({ ...PROJET, porteur_siret: null, porteur_siren: "213300635" }, INTERNE);
+    expect(dto).toMatchObject({ porteurSiret: null, porteurSiren: "213300635" });
+  });
+
+  it("falls back to the prefix of a 14-digit SIRET only when porteur_siren is null", () => {
+    expect(toProjetV2({ ...PROJET, porteur_siren: null }, INTERNE).porteurSiren).toBe("217500016");
+    expect(toProjetV2({ ...PROJET, porteur_siren: "999999999" }, INTERNE).porteurSiren).toBe("999999999");
+    expect(toProjetV2({ ...PROJET, porteur_siret: "2175", porteur_siren: null }, INTERNE).porteurSiren).toBeNull();
+  });
+
+  it("never serves the SIREN of a natural person, whichever column carries it", () => {
+    const dto = toProjetV2({ ...PROJET, porteur_categorie_juridique: "1000", porteur_siren: "123456789" }, INTERNE);
+    expect(dto.porteurSiren).toBeNull();
+  });
+});
+
 describe("natural persons when the category is not published", () => {
   it("masks nothing: the protection depends on the juridical category published by the ETL", () => {
     const dto = toProjetV2({ ...PROJET, porteur_categorie_juridique: null, porteur_rna: "W123" }, INTERNE);
