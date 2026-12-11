@@ -660,12 +660,16 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(ecole).not.toHaveProperty("budgetBase");
         expect(ecole.instruction?.budgetBase).toBe("Coût du projet");
         expect(ecole.financements[0]).not.toHaveProperty("motifCloture");
-        expect(ecole.financements[0].instruction).toMatchObject({
+        expect(ecole.financements[0].instruction).toEqual({
+          payeur: null,
           motifCloture: "Inéligible",
-          rangPriorite: 2,
+          motifClotureConfiance: null,
+          etatEngagement: null,
           assietteEligibleHT: 100000,
           tauxAide: 0.8,
           referenceDecision: "ARR-2026-1",
+          referenceAutre: null,
+          rangPriorite: 2,
         });
       });
     });
@@ -676,6 +680,15 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(ecole.id).toBe(ECOLE);
         expect(ecole.financements).toHaveLength(2);
         expect(ecole.provenances).toHaveLength(1);
+      });
+
+      it("serves the instruction block to State services only", async () => {
+        const ouvert = await service.projet(ECOLE, SANS_SCOPE);
+        expect(ouvert).not.toHaveProperty("instruction");
+        for (const f of ouvert.financements) expect(f).not.toHaveProperty("instruction");
+        const etat = await service.projet(ECOLE, TURGOT);
+        expect(etat.instruction).toEqual({ budgetBase: "Coût du projet", maitreOuvrageDelegueSiret: null });
+        expect(etat.financements.find((f) => f.id === ECOLE_DETR)?.instruction?.referenceDecision).toBe("ARR-2026-1");
       });
 
       it("answers 404 for an unknown project and for one the caller may not see", async () => {
@@ -710,7 +723,10 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         const lignes = all.flatMap((p) => [p, ...p.financements, ...p.classifications, ...p.provenances]);
         expect(lignes.length).toBeGreaterThan(OPENDATA.length);
         for (const ligne of lignes) expect(ligne.ouverture).toBe("ouvert");
-        expect(all.find((p) => p.id === ECOLE)).not.toHaveProperty("instruction");
+        for (const p of all) {
+          expect(p).not.toHaveProperty("instruction");
+          for (const f of p.financements) expect(f).not.toHaveProperty("instruction");
+        }
       });
 
       it("interne_etat serves exactly what the API serves a holder of the scope", async () => {
