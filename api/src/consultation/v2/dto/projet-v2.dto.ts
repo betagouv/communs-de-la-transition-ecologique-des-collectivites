@@ -195,7 +195,7 @@ export class ProjetV2Dto {
   @str()
   description!: string | null;
   @str(
-    "`Projet`, `Diagnostic`, `Intention`, `Moyens`, `Dispositif`, `Médiation`, `Tâche`, `Indicateur`, `Indéterminé`.",
+    "`Projet`, `Diagnostic`, `Intention`, `Moyens`, `Dispositif`, `Médiation`, `Tâche`, `Indicateur`, `Indéterminé`, et `Agrégat` pour une ligne agrégée (PAC).",
   )
   natureObjet!: string | null;
   @str()
@@ -226,10 +226,10 @@ export class ProjetV2Dto {
   dateDebutReelle!: string | null;
   @date()
   dateFinReelle!: string | null;
-  @str("SIRET du porteur. Jamais servi pour une personne physique (catégorie juridique 1000).")
+  @str("SIRET du porteur. Jamais servi pour une personne physique.")
   porteurSiret!: string | null;
   @str(
-    "SIREN du porteur (colonne `porteur_siren` du read-model, à défaut le préfixe d'un SIRET de 14 chiffres ; renseigné aussi quand la source ne publie que le SIREN). Jamais servi pour une personne physique.",
+    "SIREN du porteur (colonne `porteur_siren` du read-model, à défaut le préfixe d'un SIRET de 14 chiffres ; renseigné aussi quand la source ne publie que le SIREN). Jamais servi pour une personne physique (l'ETL ne le publie pas).",
   )
   porteurSiren!: string | null;
   @str("Jamais servi pour une personne physique.")
@@ -242,10 +242,10 @@ export class ProjetV2Dto {
   maitreOuvrageDelegueSiret!: string | null;
   @str("Collectivité qui porte ou suit le projet.")
   collectiviteResponsableSiren!: string | null;
-  @strList("Communes où le projet est situé (codes INSEE), jamais la commune du siège du porteur.")
-  communesImplantation!: string[];
-  @strList("Départements où le projet est situé, déduits des communes ou donnés par la source.")
-  departementsImplantation!: string[];
+  @strList(
+    "Lieux où le projet est situé, au niveau le plus fin connu, en codes préfixés `COM-` (commune), `DEP-` (département) ou `REG-` (région). Jamais le siège du porteur. Vide si le lieu est inconnu.",
+  )
+  implantation!: string[];
   @strList("Communes sur lesquelles le projet a un effet (codes INSEE).")
   territoireConcerne!: string[];
   @strList()

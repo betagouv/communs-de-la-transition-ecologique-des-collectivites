@@ -13,10 +13,8 @@ import { eq, sql, SQL } from "drizzle-orm";
 import { EXPORT_PROFILES, ExportProfile } from "../consultation.service";
 import {
   Acces,
-  CATEGORIE_PERSONNE_PHYSIQUE,
   decodeCursorV2,
   encodeCursorV2,
-  estPersonnePhysique,
   isUuid,
   ReadModelRow,
   toClassificationV2,
@@ -277,14 +275,13 @@ export class ConsultationV2Service {
     return rows.map((row) => {
       const id = row.id as string;
       const projet = toProjetV2(row, acces);
-      const physique = estPersonnePhysique(row.porteur_categorie_juridique);
       const provenancesOf = (objetId: string) => (provenances.get(objetId) ?? []).map(toProvenanceV2);
       projet.provenances = provenancesOf(id);
       projet.financements = (financements.get(id) ?? []).map((f) =>
         toFinancementV2(f, provenancesOf(f.id as string), acces),
       );
       projet.classifications = (classifications.get(id) ?? []).map(toClassificationV2);
-      projet.localisations = (localisations.get(id) ?? []).map((l) => toLocalisationV2(l, physique));
+      projet.localisations = (localisations.get(id) ?? []).map(toLocalisationV2);
       projet.participations = (participations.get(id) ?? []).map(toParticipationV2);
       projet.liensProjetsPlans = (liensPlans.get(id) ?? []).map(toLienPlanV2);
       projet.liensProjetsFiches = (liensFiches.get(id) ?? []).map(toLienFicheV2);
@@ -362,11 +359,10 @@ export class ConsultationV2Service {
         WHERE starts_with(lieu.code, motif.prefixe))`);
     }
     if (filters.porteurSiren) {
-      // the SIREN of a sole trader is never served (§7.3), so it must not be searchable either
+      // the same SIREN as the projection serves
       conditions.push(
         sql`(CASE WHEN p.porteur_siren ~ '^[0-9]{9}$' THEN p.porteur_siren
-            WHEN p.porteur_siret ~ '^[0-9]{14}$' THEN left(p.porteur_siret, 9) END) = ${filters.porteurSiren}
-          AND coalesce(p.porteur_categorie_juridique, '') <> ${CATEGORIE_PERSONNE_PHYSIQUE}`,
+            WHEN p.porteur_siret ~ '^[0-9]{14}$' THEN left(p.porteur_siret, 9) END) = ${filters.porteurSiren}`,
       );
     }
     if (filters.collectiviteResponsableSiren) {

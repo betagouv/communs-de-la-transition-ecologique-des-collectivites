@@ -26,7 +26,7 @@ const CRTE = uuid(3); // Bordeaux, interne
 const BLOQUE = uuid(4);
 const INCONNUE = uuid(5); // `ouverture` value this API does not know
 const SANS_OUVERTURE = uuid(6); // NULL ouverture
-const ARTISAN = uuid(7); // sole trader (category 1000), ouvert
+const ARTISAN = uuid(7); // sole trader (category 1000), ouvert, anonymised by the ETL
 const TET = uuid(8); // traced in a source the doctrine restricts
 const MIXTE = uuid(9); // ouvert project with interne nested lines
 const CORSE = uuid(10);
@@ -209,12 +209,10 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         implantation: ["COM-75056"],
       });
       await projet(SANS_OUVERTURE, "Projet sans ouverture", { ouverture: null, implantation: ["COM-75056"] });
-      await projet(ARTISAN, "Atelier d'un artisan", {
-        porteur_siret: "12345678900019",
-        porteur_siren: "123456789",
-        porteur_rna: "W751000001",
+      // as the ETL publishes a natural person (§7.3): neutral title, no identifier, the department only
+      await projet(ARTISAN, "Aide à une personne physique", {
         porteur_categorie_juridique: "1000",
-        implantation: ["COM-75056"],
+        implantation: ["DEP-75"],
       });
       await projet(TET, "Fiche TeT", { implantation: ["COM-75056"] });
       await projet(MIXTE, "Projet aux lignes mêlées", {
@@ -263,12 +261,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         ouverture: "interne",
         montant_demande: 1,
       });
-      await financement(ARTISAN_AIDE, ARTISAN, {
-        financeur: "ADEME",
-        statut: "Obtenu",
-        beneficiaire_siret: "12345678900019",
-        beneficiaire_categorie_juridique: "1000",
-      });
+      await financement(ARTISAN_AIDE, ARTISAN, { financeur: "ADEME", statut: "Obtenu" });
       await financement(TET_AIDE, TET, { financeur: "Fonds TeT", statut: "Obtenu" });
       await provenance("Financement", ECOLE_DETR, "dgcl", "dgcl-1-detr");
       await provenance("Financement", ECOLE_FV, "fonds-vert", "fv-1-aide");
@@ -307,16 +300,6 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         ban_id: "75056_1",
         latitude: 48.85,
         longitude: 2.35,
-        commune_insee: "75056",
-        origine: "Publié",
-        ouverture: "ouvert",
-      });
-      await insert("localisations", {
-        projet_operationnel_id: ARTISAN,
-        adresse: "3 rue de l'Atelier",
-        ban_id: "75056_3",
-        latitude: 48.86,
-        longitude: 2.36,
         commune_insee: "75056",
         origine: "Publié",
         ouverture: "ouvert",
@@ -414,7 +397,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         ecole = (await lire({}, TURGOT)).data.find((p) => p.id === ECOLE)!;
       });
 
-      it("serves the schema v1 fields in camelCase, with derived porteurSiren and implantation", () => {
+      it("serves the schema v1 fields in camelCase, with derived porteurSiren", () => {
         expect(ecole).toMatchObject({
           nom: "Rénovation de l'école",
           natureObjet: "Projet",
@@ -425,8 +408,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
           porteurSiren: PARIS_SIREN,
           porteurTypeActeur: "Commune",
           collectiviteResponsableSiren: PARIS_SIREN,
-          communesImplantation: ["75056"],
-          departementsImplantation: ["75"],
+          implantation: ["COM-75056"],
           territoireConcerne: ["75056"],
           ouverture: "ouvert",
         });
@@ -476,14 +458,14 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(station.liensProjetsPlans).toEqual([]);
       });
 
-      it("returns the departement of a project given by a department only", async () => {
+      it("serves implantation as published, a department only", async () => {
         const dep = (await lire({})).data.find((p) => p.id === DEPARTEMENTAL)!;
-        expect(dep).toMatchObject({ communesImplantation: [], departementsImplantation: ["33"] });
+        expect(dep.implantation).toEqual(["DEP-33"]);
       });
     });
 
     describe("filters", () => {
-      it("departement: by communesImplantation or departementsImplantation", async () => {
+      it("departement: by the COM- and DEP- codes of implantation", async () => {
         expect(ids((await lire({ departement: "75" })).data)).toEqual([ECOLE, ARTISAN, MIXTE]);
         expect(ids((await lire({ departement: "33" })).data)).toEqual([DEPARTEMENTAL]);
         expect(ids((await lire({ departement: "2A" })).data)).toEqual([CORSE]);
@@ -698,36 +680,6 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         const ecole = (await lire({}, TURGOT)).data.find((p) => p.id === ECOLE)!;
         expect(ecole.priorisation).toBe("Haute");
         expect(ecole.financements[0]).toMatchObject({ motifCloture: "Inéligible", rangPriorite: 2 });
-      });
-    });
-
-    describe("natural persons (§7.3)", () => {
-      it("serves neither the porteur identifiers nor the precise location of a sole trader", async () => {
-        const artisan = (await lire({}, TURGOT)).data.find((p) => p.id === ARTISAN)!;
-        expect(artisan).toMatchObject({
-          porteurSiret: null,
-          porteurSiren: null,
-          porteurRna: null,
-          porteurCategorieJuridique: "1000",
-        });
-        expect(artisan.localisations).toEqual([
-          expect.objectContaining({
-            adresse: null,
-            banId: null,
-            latitude: null,
-            longitude: null,
-            communeInsee: "75056",
-          }),
-        ]);
-        expect(artisan.financements[0]).toMatchObject({
-          financeur: "ADEME",
-          beneficiaireSiret: null,
-          beneficiaireRna: null,
-        });
-      });
-
-      it("does not let the porteurSiren filter find a sole trader", async () => {
-        expect(ids((await lire({ porteurSiren: "123456789" }, TURGOT)).data)).toEqual([]);
       });
     });
 
