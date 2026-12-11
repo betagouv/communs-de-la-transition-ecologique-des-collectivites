@@ -288,7 +288,7 @@ export class ConsultationV2Service {
     return groupBy(rows);
   }
 
-  // Provenances of objects of given types, on the primary key (objet_type, objet_id).
+  // Provenances of objects of given types, on (objet_type, objet_id), indexed by objet_id.
   private async provenances(parType: [string, string[]][], acces: Acces): Promise<Map<string, ReadModelRow[]>> {
     const lots = await Promise.all(
       parType

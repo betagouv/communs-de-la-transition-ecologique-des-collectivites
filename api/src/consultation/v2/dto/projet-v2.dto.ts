@@ -54,8 +54,6 @@ export class InstructionFinancementV2Dto {
 export class FinancementV2Dto {
   @ApiProperty({ format: "uuid" })
   id!: string;
-  @str()
-  planFinancementId!: string | null;
   @str("Origine budgétaire de l'aide (ex. État (DGCL), Union européenne, Agence de l'eau Loire-Bretagne).")
   financeur!: string | null;
   @str("Service qui instruit l'aide quand il diffère du financeur.")
@@ -66,9 +64,11 @@ export class FinancementV2Dto {
   aideId!: string | null;
   @str("SIRET du bénéficiaire. Jamais servi pour une personne physique ni pour un porteur de nature inconnue.")
   beneficiaireSiret!: string | null;
-  @str("SIREN du bénéficiaire, clé de rattachement d'un financement sans projet.")
+  @str(
+    "SIREN du bénéficiaire, clé de rattachement d'un financement sans projet. Jamais servi pour une personne physique ni pour un porteur de nature inconnue.",
+  )
   beneficiaireSiren!: string | null;
-  @str("RNA du bénéficiaire. Jamais servi pour une personne physique.")
+  @str("RNA du bénéficiaire. Jamais servi pour une personne physique ni pour un porteur de nature inconnue.")
   beneficiaireRna!: string | null;
   @str()
   beneficiaireCategorieJuridique!: string | null;
