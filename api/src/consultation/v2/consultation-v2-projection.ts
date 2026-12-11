@@ -51,9 +51,6 @@ export const PROFIL_DIFFUSION = {
     maitre_ouvrage_delegue_siret: "etat",
     collectivite_responsable_siren: "tous",
     implantation: "tous",
-    territoire_concerne: "tous",
-    identifiants_rnb: "tous",
-    identifiants_uai: "tous",
     besoins: "tous",
     origines: "tous",
     ouverture: "tous",
@@ -67,6 +64,7 @@ export const PROFIL_DIFFUSION = {
     aide_id: "tous",
     payeur: "etat",
     beneficiaire_siret: "tous",
+    beneficiaire_siren: "tous",
     beneficiaire_rna: "tous",
     beneficiaire_categorie_juridique: "tous",
     dispositif: "tous",
@@ -99,9 +97,6 @@ export const PROFIL_DIFFUSION = {
     provenance: "tous",
     id_source: "tous",
     apport: "tous",
-    rapprochement: "tous",
-    date_collecte: "tous",
-    ouverture: "tous",
   },
   classifications: {
     nomenclature: "tous",
@@ -115,9 +110,10 @@ export const PROFIL_DIFFUSION = {
   localisations: {
     adresse: "tous",
     ban_id: "tous",
+    rnb_id: "tous",
+    uai: "tous",
     latitude: "tous",
     longitude: "tous",
-    commune_insee: "tous",
     origine: "tous",
     ouverture: "tous",
   },
@@ -134,14 +130,12 @@ export const PROFIL_DIFFUSION = {
     plan_transition_id: "tous",
     statut_lien: "tous",
     origine: "tous",
-    date_lien: "tous",
     ouverture: "tous",
   },
   liens_projets_fiches: {
     fiche_action_id: "tous",
     statut_lien: "tous",
     origine: "tous",
-    date_lien: "tous",
     ouverture: "tous",
   },
 } as const satisfies Record<string, Record<string, Niveau>>;
@@ -149,7 +143,7 @@ export const PROFIL_DIFFUSION = {
 export type TableDiffusee = keyof typeof PROFIL_DIFFUSION;
 
 // List columns are served as [] rather than null.
-const LISTES = new Set(["implantation", "territoire_concerne", "identifiants_rnb", "identifiants_uai", "besoins"]);
+const LISTES = new Set(["implantation", "besoins"]);
 
 /** Column name of the read-model → field name of schema v1 (camelCase, `_ht` → `HT`). */
 export const camel = (column: string): string =>
@@ -163,9 +157,17 @@ export const camel = (column: string): string =>
 export function serialiser<T>(table: TableDiffusee, row: ReadModelRow, acces: Acces): T {
   const champs: Record<string, unknown> = {};
   const instruction: Record<string, unknown> = {};
+  const servis = new Set<string>();
   for (const [colonne, niveau] of Object.entries(PROFIL_DIFFUSION[table])) {
-    if ((niveau === "etat" && !acces.etat) || !(colonne in row)) continue;
+    if (niveau === "etat" && !acces.etat) continue;
+    servis.add(camel(colonne));
+    if (!(colonne in row)) continue;
     (niveau === "etat" ? instruction : champs)[camel(colonne)] = row[colonne] ?? (LISTES.has(colonne) ? [] : null);
+  }
+  // `origines` only names fields served to this caller: not a field reserved to the State for another
+  // caller, nor one the v2 does not serve (the ETL keeps its origin in the base).
+  if (champs.origines && typeof champs.origines === "object") {
+    champs.origines = Object.fromEntries(Object.entries(champs.origines).filter(([cle]) => servis.has(cle)));
   }
   if (acces.etat && Object.values(PROFIL_DIFFUSION[table]).includes("etat")) champs.instruction = instruction;
   return champs as T;
