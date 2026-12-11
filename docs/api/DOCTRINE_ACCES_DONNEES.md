@@ -146,16 +146,19 @@ même garde, mêmes profils, mêmes verrous que ci-dessus, appliqués à chaque 
    scope `interne_etat`. `bloque`, null et toute valeur inconnue : servis à personne, exports compris.
    Un objet (projet ou aide) tracé dans une source du registre `CONSOLIDATED_RESTRICTED_SOURCES`
    qui n'est pas ouverte à l'appelant est exclu.
-2. **Champ** (niveau du schéma, §3 et §7.1) : le niveau É (`priorisation`, `motifCloture*`,
-   `rangPriorite`) n'est servi qu'aux porteurs de `interne_etat` ; les colonnes que l'API ne liste
-   pas (`_source`, colonnes ajoutées par l'ETL) ne sortent jamais.
+2. **Champ** : une liste blanche, `PROFIL_DIFFUSION` (`consultation-v2-projection.ts`), donne pour
+   chaque table du read-model les colonnes servies et, pour chacune, qui peut la lire : tous les
+   appelants qui voient la ligne, ou les services de l'État seulement (`interne_etat`). Réservés à
+   l'État (décision du 11/12) : le module Instruction de la spécification v1 B (assiette éligible,
+   taux, rang de priorité, motif de clôture et sa confiance) et les champs du modèle interne que
+   l'ETL garde (payeur, état de l'engagement, références de décision et autres, maître d'ouvrage
+   délégué, base du budget). Une colonne que la liste ne nomme pas (`_source`, colonne ajoutée
+   par l'ETL) ne sort jamais.
 3. **Personnes physiques** (§7.3 ; catégorie juridique de niveau 1 ou 2, ou personne repérée par
    l'ETL dans la source ; décision du 10/12) : **anonymisées par l'ETL, pas par l'API**. Le read-model
    les publie en ligne anonyme (libellé « Aide à une personne physique », ni description, ni SIRET,
    SIREN, adresse, point, commune ni zonage : le département seulement), et son contrat refuse la
-   publication sinon (`docs/rules.md` de l'ETL, R4 et R5). La V2 sert le read-model tel quel. Elle
-   est désactivée par défaut (`CONSULTATION_V2_ENABLED=false` : toutes les routes
-   `/consultation/v2/*` répondent 503, l'export ne fait rien).
+   publication sinon (`docs/rules.md` de l'ETL, R4 et R5). La V2 sert le read-model tel quel.
 4. **Liens** : `liensProjetsPlans` et `liensProjetsFiches` ne contiennent que les liens dont le plan
    ou la fiche visé est lui-même servable à l'appelant (ouverture visible, aucune provenance
    restreinte).
@@ -167,7 +170,7 @@ Les filtres ne révèlent jamais une ligne que l'appelant ne voit pas (`financeu
 ### Export (`/consultation/v2/export`)
 
 Chaque nuit à **04:00 UTC** (une heure après l'export v1, qui annule en début de run les envois
-multipart de tout `exports/`, `v2/` compris), le Scheduler
+multipart incomplets de tout `exports/`, `v2/` compris), le Scheduler
 écrit deux fichiers JSON Lines gzippés sous `exports/v2/` : `projets-interne_etat.ndjson.gz` et
 `projets-opendata.ndjson.gz` (lignes `ouvert` seules), un projet et ses ressources par ligne, avec
 `v2/manifest.json` (date de génération, publication source, taille, SHA-256). Mêmes garde-fous que
@@ -181,11 +184,11 @@ toujours de la même publication.
 - Variable : `CONSULTATION_V2_EXPORT_ENABLED=true` pour le run planifié (les variables Cellar sont
   celles de la v1) ; à activer en production seulement.
 - **Ne pas chevaucher** : le run v1 annule les envois multipart incomplets de tout `exports/`, y compris
-  `exports/v2/` (le run v2 n'annule que les siens). Les deux exports ne doivent donc pas tourner en
-  même temps : l'écart d'une heure doit rester supérieur à la durée du run v1.
-- Variable : `CONSULTATION_V2_ENABLED=true` (interrupteur général, voir plus haut). L'ETL écrit le
-  read-model dans la base de l'API (schéma `read_model`) : la v2 le lit avec la connexion de l'API.
-- Le read-model absent (staging, base neuve) : les routes répondent 503, sans effet sur le reste de l'API.
+  `exports/v2/`. Les deux exports ne doivent donc pas tourner en même temps : l'écart d'une heure doit
+  rester supérieur à la durée du run v1.
+- L'ETL écrit le read-model dans la base de l'API (schéma `read_model`) : la v2 le lit avec la
+  connexion de l'API. Pas d'interrupteur : la v2 répond dès qu'un read-model est publié, et 503 là où
+  il est absent (base neuve, environnement sans ETL), sans effet sur le reste de l'API.
 
 ## Retrait
 

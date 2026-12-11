@@ -1,6 +1,6 @@
 // Nightly export of the read-model served by `consultation/v2`: one gzipped NDJSON file per
 // access profile, a project and its nested resources per line, written by the same cursor walk
-// as GET /consultation/v2/projets, so a file holds exactly what that profile reads through the API.
+// as GET /consultation/v2/projets. The opendata file holds the `ouvert` lines only, as in the v1.
 //
 // Memory stays at one page (1000 projects): the read is a keyset walk, the upload a stream.
 // A file goes to a temporary object first and replaces the published one only once every profile
@@ -18,13 +18,7 @@ import {
   ReadModelRepublishedException,
 } from "../consultation-v2.service";
 import type { PublicationRefV2Dto } from "../dto/projet-v2.dto";
-import {
-  EXPORT_V2_FOLDER,
-  EXPORT_V2_MANIFEST,
-  exportV2File,
-  exportV2Temporary,
-  ExportManifestV2,
-} from "./export-v2-store";
+import { EXPORT_V2_MANIFEST, exportV2File, exportV2Temporary, ExportManifestV2 } from "./export-v2-store";
 
 const PAGE_SIZE = 1000;
 
@@ -39,9 +33,7 @@ export class ConsultationV2ExportGenerator {
 
   /** `force` publishes an export much smaller than the previous one (never an empty one). */
   async generate({ now = new Date(), force = false }: { now?: Date; force?: boolean } = {}): Promise<ExportManifestV2> {
-    // only the uploads of exports/v2/: the v1 export, a folder up, may be running
-    const aborted = await this.store.abortIncompleteUploads(EXPORT_V2_FOLDER);
-    if (aborted > 0) console.log(`Aborted ${aborted} incomplete upload(s) of a previous run`);
+    // no cleanup of incomplete uploads here: the v1 export, an hour earlier, aborts those of all of exports/
     const previous = await this.store.getJson<ExportManifestV2>(EXPORT_V2_MANIFEST);
 
     const temporaires = EXPORT_PROFILES.map(exportV2Temporary);

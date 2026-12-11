@@ -66,18 +66,10 @@ describe("ConsultationV2ExportJob", () => {
 });
 
 describe("exportV2SkipReason", () => {
-  it("does nothing unless the v2 is enabled, scheduled or manual", () => {
-    expect(exportV2SkipReason(["--scheduled"], { CONSULTATION_V2_EXPORT_ENABLED: "true" })).toMatch(
-      /CONSULTATION_V2_ENABLED/,
-    );
-    expect(exportV2SkipReason([], { CONSULTATION_V2_ENABLED: "false" })).toMatch(/CONSULTATION_V2_ENABLED/);
-  });
-
-  it("needs the export switch too for the scheduled run only", () => {
-    const env = { CONSULTATION_V2_ENABLED: "true" };
-    expect(exportV2SkipReason(["--scheduled"], env)).toMatch(/CONSULTATION_V2_EXPORT_ENABLED/);
-    expect(exportV2SkipReason([], env)).toBeNull();
-    expect(exportV2SkipReason(["--scheduled"], { ...env, CONSULTATION_V2_EXPORT_ENABLED: "true" })).toBeNull();
+  it("needs the export switch for the scheduled run only", () => {
+    expect(exportV2SkipReason(["--scheduled"], {})).toMatch(/CONSULTATION_V2_EXPORT_ENABLED/);
+    expect(exportV2SkipReason([], {})).toBeNull();
+    expect(exportV2SkipReason(["--scheduled"], { CONSULTATION_V2_EXPORT_ENABLED: "true" })).toBeNull();
   });
 });
 

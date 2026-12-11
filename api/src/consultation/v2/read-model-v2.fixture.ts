@@ -1,5 +1,6 @@
-// Test fixture: the read-model tables as the ETL publishes them, including the `porteur_siren`
-// column added by ETL PR #2. DDL mirrors `sql/read_model_v1.sql` of api-projets-collectivites-etl
+// Test fixture: the read-model tables as the ETL publishes them, aligned on schema v1 B (`origines`,
+// no coût réalisé, priorisation nor financeur category: ETL branch feat/read-model-profil-b).
+// DDL mirrors `sql/read_model_v1.sql` of api-projets-collectivites-etl
 // (column names and order, except plans_transition and fiches_action, reduced to the columns the API
 // reads; the types are those the build query gives them), and `read_model._publication` mirrors
 // `publier()` in `src/etl/readmodel.py`. Rows are fictitious.
@@ -19,12 +20,8 @@ export const READ_MODEL_DDL = [
         nature_objet_confiance numeric,
         phase text,
         phase_statut text,
-        phase_origine text,
         budget_previsionnel_ht bigint,
         budget_base text,
-        budget_origine text,
-        cout_realise_ht bigint,
-        date_cout_realise date,
         date_debut_prevue date,
         date_fin_prevue date,
         date_debut_reelle date,
@@ -41,7 +38,7 @@ export const READ_MODEL_DDL = [
         identifiants_rnb text[],
         identifiants_uai text[],
         besoins text[],
-        priorisation text,
+        origines jsonb NOT NULL DEFAULT '{}'::jsonb,
         ouverture text,
         _source text
       )`,
@@ -81,7 +78,6 @@ export const READ_MODEL_DDL = [
         projet_operationnel_id uuid,
         plan_financement_id uuid,
         financeur text,
-        financeur_categorie text,
         instructeur text,
         programme text,
         aide_id text,

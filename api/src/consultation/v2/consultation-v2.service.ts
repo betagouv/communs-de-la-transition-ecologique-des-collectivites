@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { DatabaseService } from "@database/database.service";
 import { services } from "@database/schema";
 import {
@@ -17,16 +16,22 @@ import {
   encodeCursorV2,
   isUuid,
   ReadModelRow,
-  toClassificationV2,
-  toFinancementV2,
-  toLienFicheV2,
-  toLienPlanV2,
-  toLocalisationV2,
-  toParticipationV2,
-  toProjetV2,
-  toProvenanceV2,
+  serialiser,
+  TableDiffusee,
 } from "./consultation-v2-projection";
-import { ProjetV2Dto, ProjetsV2Response, PublicationRefV2Dto, PublicationV2Response } from "./dto/projet-v2.dto";
+import {
+  ClassificationV2Dto,
+  FinancementV2Dto,
+  LienProjetFicheV2Dto,
+  LienProjetPlanV2Dto,
+  LocalisationV2Dto,
+  ParticipationV2Dto,
+  ProjetV2Dto,
+  ProjetsV2Response,
+  ProvenanceV2Dto,
+  PublicationRefV2Dto,
+  PublicationV2Response,
+} from "./dto/projet-v2.dto";
 
 export { EXPORT_PROFILES };
 export type { ExportProfile };
@@ -66,38 +71,15 @@ function isUndefinedRelation(error: unknown): boolean {
   return false;
 }
 
-// The read-model is built by the ETL, not by our migrations: absent wherever it has not run.
-const RELATIONS_REQUISES = [
-  "projets_operationnels",
-  "financements",
-  "provenances",
-  "classifications",
-  "localisations",
-  "participations",
-  "liens_projets_plans",
-  "liens_projets_fiches",
-  "plans_transition",
-  "fiches_action",
-  "_publication",
-].map((table) => `${SCHEMA}.${table}`);
-
 const OBJET_PROJET = "Projet opérationnel";
 const OBJET_FINANCEMENT = "Financement";
 const OBJET_PLAN = "Plan de transition";
 const OBJET_FICHE = "Fiche action";
 
-// Bound arrays (each value as a parameter, never interpolated).
-const textArray = (values: readonly string[]): SQL =>
-  sql`ARRAY[${sql.join(
-    values.map((v) => sql`${v}`),
-    sql`, `,
-  )}]::text[]`;
-
-const uuidArray = (values: readonly string[]): SQL =>
-  sql`ARRAY[${sql.join(
-    values.map((v) => sql`${v}`),
-    sql`, `,
-  )}]::uuid[]`;
+// Arrays bound as one parameter each: never interpolated, and never one parameter per value
+// (Postgres caps a query at 65,535 parameters).
+const textArray = (values: readonly string[]): SQL => sql`${sql.param([...values])}::text[]`;
+const uuidArray = (values: readonly string[]): SQL => sql`${sql.param([...values])}::uuid[]`;
 
 interface JsonRow {
   d: ReadModelRow;
@@ -124,26 +106,16 @@ const groupBy = (rows: ChildRow[]): Map<string, ReadModelRow[]> => {
  */
 @Injectable()
 export class ConsultationV2Service {
-  private readModelDisponible = false;
-  // `CONSULTATION_V2_ENABLED` (false by default) switches the whole v2 on.
-  private readonly enabled: boolean;
-
   // The ETL writes the read-model in the API's database, in its own `read_model` schema.
-  constructor(
-    private readonly dbService: DatabaseService,
-    config: ConfigService,
-  ) {
-    this.enabled = config.get<string>("CONSULTATION_V2_ENABLED") === "true";
-  }
+  constructor(private readonly dbService: DatabaseService) {}
 
   private async query<T = Record<string, unknown>>(q: SQL): Promise<T[]> {
     try {
       const result = await this.dbService.database.execute(q);
       return result.rows as T[];
     } catch (error) {
-      // the ETL republishes by schema swap: a table or column that disappeared is "unavailable", and is rechecked
+      // absent where the ETL has not run, or a table or column gone in a schema swap: "unavailable"
       if (isUndefinedRelation(error)) {
-        this.readModelDisponible = false;
         throw new ServiceUnavailableException("Read-model indisponible dans cet environnement");
       }
       throw error;
@@ -152,13 +124,11 @@ export class ConsultationV2Service {
 
   /** One page of projects, ordered by id, with their nested resources. */
   async projets(params: ProjetsV2Params, serviceType: string): Promise<ProjetsV2Response> {
-    await this.assertReadModelDisponible();
     return this.page(params, await this.accesFor(serviceType));
   }
 
   /** Same walk, for an export profile. */
   async projetsExport(profil: ExportProfile, params: ProjetsV2Params): Promise<ProjetsV2Response> {
-    await this.assertReadModelDisponible();
     const acces =
       profil === "interne_etat"
         ? this.accesPourScopes([CONSOLIDATED_INTERNAL_SCOPE])
@@ -168,13 +138,11 @@ export class ConsultationV2Service {
 
   /** Export file served to a caller: the internal one only to a holder of the internal scope. */
   async profilExport(serviceType: string): Promise<ExportProfile> {
-    this.assertActive();
     return seesInternalLines(await this.serviceScopes(serviceType)) ? "interne_etat" : "opendata";
   }
 
   async projet(id: string, serviceType: string): Promise<ProjetV2Dto> {
     if (!isUuid(id)) throw new BadRequestException("id invalide (attendu : un UUID)");
-    await this.assertReadModelDisponible();
     const acces = await this.accesFor(serviceType);
     const rows = await this.query<JsonRow>(sql`
       SELECT to_jsonb(p) AS d FROM read_model.projets_operationnels p
@@ -190,7 +158,6 @@ export class ConsultationV2Service {
 
   /** Last publication of the read-model. The row counts cover every line: State services only. */
   async publication(serviceType: string): Promise<PublicationV2Response> {
-    await this.assertReadModelDisponible();
     const [row, scopes] = await Promise.all([this.lastPublication(), this.serviceScopes(serviceType)]);
     return {
       publieLe: new Date(row.publie_le as string).toISOString(),
@@ -272,19 +239,22 @@ export class ConsultationV2Service {
       acces,
     );
 
+    const de = <T>(table: TableDiffusee, lignes: ReadModelRow[] | undefined): T[] =>
+      (lignes ?? []).map((ligne) => serialiser<T>(table, ligne, acces));
     return rows.map((row) => {
       const id = row.id as string;
-      const projet = toProjetV2(row, acces);
-      const provenancesOf = (objetId: string) => (provenances.get(objetId) ?? []).map(toProvenanceV2);
+      const projet = serialiser<ProjetV2Dto>("projets_operationnels", row, acces);
+      const provenancesOf = (objetId: string) => de<ProvenanceV2Dto>("provenances", provenances.get(objetId));
       projet.provenances = provenancesOf(id);
-      projet.financements = (financements.get(id) ?? []).map((f) =>
-        toFinancementV2(f, provenancesOf(f.id as string), acces),
-      );
-      projet.classifications = (classifications.get(id) ?? []).map(toClassificationV2);
-      projet.localisations = (localisations.get(id) ?? []).map(toLocalisationV2);
-      projet.participations = (participations.get(id) ?? []).map(toParticipationV2);
-      projet.liensProjetsPlans = (liensPlans.get(id) ?? []).map(toLienPlanV2);
-      projet.liensProjetsFiches = (liensFiches.get(id) ?? []).map(toLienFicheV2);
+      projet.financements = de<FinancementV2Dto>("financements", financements.get(id)).map((f) => ({
+        ...f,
+        provenances: provenancesOf(f.id),
+      }));
+      projet.classifications = de<ClassificationV2Dto>("classifications", classifications.get(id));
+      projet.localisations = de<LocalisationV2Dto>("localisations", localisations.get(id));
+      projet.participations = de<ParticipationV2Dto>("participations", participations.get(id));
+      projet.liensProjetsPlans = de<LienProjetPlanV2Dto>("liens_projets_plans", liensPlans.get(id));
+      projet.liensProjetsFiches = de<LienProjetFicheV2Dto>("liens_projets_fiches", liensFiches.get(id));
       return projet;
     });
   }
@@ -358,13 +328,7 @@ export class ConsultationV2Service {
         SELECT 1 FROM unnest(p.implantation) AS lieu(code), unnest(${textArray(prefixes)}) AS motif(prefixe)
         WHERE starts_with(lieu.code, motif.prefixe))`);
     }
-    if (filters.porteurSiren) {
-      // the same SIREN as the projection serves
-      conditions.push(
-        sql`(CASE WHEN p.porteur_siren ~ '^[0-9]{9}$' THEN p.porteur_siren
-            WHEN p.porteur_siret ~ '^[0-9]{14}$' THEN left(p.porteur_siret, 9) END) = ${filters.porteurSiren}`,
-      );
-    }
+    if (filters.porteurSiren) conditions.push(sql`p.porteur_siren = ${filters.porteurSiren}`);
     if (filters.collectiviteResponsableSiren) {
       conditions.push(sql`p.collectivite_responsable_siren = ${filters.collectiviteResponsableSiren}`);
     }
@@ -432,29 +396,5 @@ export class ConsultationV2Service {
       .where(eq(services.name, serviceType))
       .limit(1);
     return row?.dataScopes ?? [];
-  }
-
-  // 503 rather than a raw 500 where the ETL has not published the read-model (prod, staging, fresh databases).
-  private assertActive(): void {
-    if (!this.enabled) {
-      throw new ServiceUnavailableException(
-        "Consultation v2 désactivée dans cet environnement (CONSULTATION_V2_ENABLED)",
-      );
-    }
-  }
-
-  private async assertReadModelDisponible(): Promise<void> {
-    this.assertActive();
-    if (this.readModelDisponible) return;
-    const [{ present }] = await this.query<{ present: boolean }>(
-      sql`SELECT bool_and(to_regclass(r) IS NOT NULL) AND EXISTS (
-        SELECT 1 FROM information_schema.columns
-        WHERE table_schema = 'read_model' AND table_name = 'projets_operationnels' AND column_name = 'porteur_siren'
-      ) AS present FROM unnest(${textArray(RELATIONS_REQUISES)}) AS r`,
-    );
-    if (!present) {
-      throw new ServiceUnavailableException("Read-model indisponible dans cet environnement");
-    }
-    this.readModelDisponible = true;
   }
 }
