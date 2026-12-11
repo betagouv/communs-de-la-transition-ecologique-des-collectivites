@@ -206,7 +206,10 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       await projet(DEPARTEMENTAL, "Projet départemental", { implantation: ["DEP-33"] });
 
       await provenance("Projet opérationnel", ECOLE, "dgcl", "dgcl-1");
-      await provenance("Projet opérationnel", ECOLE, "fonds-vert", "fv-1");
+      // one provenance per object: (objet_type, objet_id) is the primary key of read_model.provenances
+      await provenance("Projet opérationnel", CORSE, "fonds-vert", "fv-1");
+      await provenance("Projet opérationnel", DOM, "ademe", "ademe-1");
+      await provenance("Projet opérationnel", DEPARTEMENTAL, "kohesio", "k-1");
       await provenance("Projet opérationnel", STATION, "agences-eau", "ae-1", "public_sans_licence");
       await provenance("Projet opérationnel", CRTE, "communs-crte", "crte-1", "interne");
       await provenance("Projet opérationnel", TET, "fiches-projets", "tet-1");
@@ -265,8 +268,8 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       });
       await insert("classifications", {
         projet_operationnel_id: MIXTE,
-        nomenclature: "Zonage",
-        code: "QPV",
+        nomenclature: "Thématique",
+        code: "Eau",
         origine: "Publié",
         ouverture: "interne",
       });
@@ -412,11 +415,8 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(fv.provenances.map((p) => p.idSource)).toEqual(["fv-1-aide"]);
       });
 
-      it("nests several provenances, classifications, localisations, participations and links", () => {
-        expect(ecole.provenances.map((p) => [p.provenance, p.idSource])).toEqual([
-          ["dgcl", "dgcl-1"],
-          ["fonds-vert", "fv-1"],
-        ]);
+      it("nests its provenance, several classifications, localisations, participations and links", () => {
+        expect(ecole.provenances.map((p) => [p.provenance, p.idSource])).toEqual([["dgcl", "dgcl-1"]]);
         expect(ecole.provenances[0]).toMatchObject({
           apport: "Projet",
           rapprochement: "Inchangé",
@@ -493,7 +493,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       });
 
       it("provenance: a project traced in that source", async () => {
-        expect(ids((await lire({ provenance: "fonds-vert" })).data)).toEqual([ECOLE]);
+        expect(ids((await lire({ provenance: "fonds-vert" })).data)).toEqual([CORSE]);
         expect(ids((await lire({ provenance: "dgcl" })).data)).toEqual([ECOLE, ARTISAN, MIXTE]);
       });
 
@@ -552,7 +552,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
 
         const avec = (await lire({}, TURGOT)).data.find((p) => p.id === MIXTE)!;
         expect(avec.financements.map((f) => f.id)).toEqual([MIXTE_OUVERT, MIXTE_INTERNE]);
-        expect(avec.classifications.map((c) => c.code)).toEqual(["QPV"]);
+        expect(avec.classifications.map((c) => c.code)).toEqual(["Eau"]);
       });
 
       it("does not let a filter reveal a line the caller may not see", async () => {
@@ -671,7 +671,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         const ecole = await service.projet(ECOLE, SANS_SCOPE);
         expect(ecole.id).toBe(ECOLE);
         expect(ecole.financements).toHaveLength(2);
-        expect(ecole.provenances).toHaveLength(2);
+        expect(ecole.provenances).toHaveLength(1);
       });
 
       it("answers 404 for an unknown project and for one the caller may not see", async () => {

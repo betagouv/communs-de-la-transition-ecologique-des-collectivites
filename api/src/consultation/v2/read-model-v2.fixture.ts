@@ -136,8 +136,12 @@ export const READ_MODEL_DDL = [
         apport text,
         rapprochement text,
         date_collecte date,
-        ouverture text
+        ouverture text,
+        PRIMARY KEY (objet_type, objet_id)
       )`,
+  // the indexes of the ETL (sql/read_model_v1.sql): without them a large page is not realistic
+  sql`CREATE INDEX idx_provenances_objet_id ON read_model.provenances (objet_id)`,
+  sql`CREATE INDEX idx_financements_projet_operationnel_id ON read_model.financements (projet_operationnel_id)`,
   // targets of the links: only the columns the API reads (id, ouverture), the ETL tables have more
   sql`CREATE TABLE read_model.plans_transition (id uuid PRIMARY KEY, nom text, ouverture text, _source text)`,
   sql`CREATE TABLE read_model.fiches_action (id uuid PRIMARY KEY, nom text, ouverture text, _source text)`,

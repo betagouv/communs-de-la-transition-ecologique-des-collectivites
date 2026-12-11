@@ -185,7 +185,8 @@ toujours de la même publication.
   celles de la v1) ; à activer en production seulement.
 - **Ne pas chevaucher** : le run v1 annule les envois multipart incomplets de tout `exports/`, y compris
   `exports/v2/`. Les deux exports ne doivent donc pas tourner en même temps : l'écart d'une heure doit
-  rester supérieur à la durée du run v1.
+  rester supérieur à la durée du run v1. Le run v2 n'annule rien lui-même : sans l'export v1
+  (`CONSULTATION_EXPORT_ENABLED`), un envoi v2 interrompu resterait facturé.
 - L'ETL écrit le read-model dans la base de l'API (schéma `read_model`) : la v2 le lit avec la
   connexion de l'API. Pas d'interrupteur : la v2 répond dès qu'un read-model est publié, et 503 là où
   il est absent (base neuve, environnement sans ETL), sans effet sur le reste de l'API.
