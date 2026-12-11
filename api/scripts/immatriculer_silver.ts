@@ -140,42 +140,157 @@ async function immatriculerPaire(db: NodePgDatabase, paireCandidate: PaireCandid
   });
 }
 
-// Gives the same numero to the two projets of each paire candidate with a score of 1:
-//   - when neither is immatriculé, a new immatriculation is created for both;
-//   - when only one is, the other one gets its numero.
-// The paires are processed one after the other, so a projet that appears in several paires
-// (A-B then B-C) passes its numero on. Returns the number of paires for which something was written.
+// A silver projet, identified by its identifiant externe and its source.
+interface ProjetId {
+  identifiantExterne: string;
+  source: string;
+}
+
+// Key of a ProjetId, so that projets can be compared by value in Sets and Maps.
+// "\u0000" can't appear in a source or an identifiant externe.
+function cleProjet({ identifiantExterne, source }: ProjetId): string {
+  return `${source}\u0000${identifiantExterne}`;
+}
+
+function fusionNecessaire(numeros: string[]): void {
+  console.log(`Besoin de fusionner les numéros ${numeros.join(", ")}`);
+}
+
+// Every projet that appears in a paire candidate with a score of 1 together with the given one,
+// whether the given projet is projet "a" or projet "b" of the paire.
+async function getProjetIdsPairesAvec(db: NodePgDatabase, projetId: ProjetId): Promise<ProjetId[]> {
+  const { rows } = await db.execute<{ identifiant_externe: string; source: string }>(sql`
+    SELECT pc.identifiant_externe_a AS identifiant_externe, pc.source_a AS source
+    FROM gold.paires_candidates pc
+    WHERE pc.score = 1
+      AND pc.identifiant_externe_b = ${projetId.identifiantExterne}
+      AND pc.source_b = ${projetId.source}
+    UNION ALL
+    SELECT pc.identifiant_externe_b, pc.source_b
+    FROM gold.paires_candidates pc
+    WHERE pc.score = 1
+      AND pc.identifiant_externe_a = ${projetId.identifiantExterne}
+      AND pc.source_a = ${projetId.source}
+  `);
+  return rows.map(({ identifiant_externe, source }) => ({ identifiantExterne: identifiant_externe, source }));
+}
+
+// Every projet linked to the given one by a chain of paires candidates with a score of 1,
+// including the given projet itself.
+async function getProjetIdsDuCluster(db: NodePgDatabase, projetId: ProjetId): Promise<ProjetId[]> {
+  const projetIdsDuCluster = new Map<string, ProjetId>([[cleProjet(projetId), projetId]]);
+  const projetIdsAExplorer = [projetId];
+
+  for (
+    let projetIdAExplorer = projetIdsAExplorer.pop();
+    projetIdAExplorer;
+    projetIdAExplorer = projetIdsAExplorer.pop()
+  ) {
+    for (const nouveauProjetId of await getProjetIdsPairesAvec(db, projetIdAExplorer)) {
+      const cle = cleProjet(nouveauProjetId);
+      if (!projetIdsDuCluster.has(cle)) {
+        projetIdsDuCluster.set(cle, nouveauProjetId);
+        projetIdsAExplorer.push(nouveauProjetId);
+      }
+    }
+  }
+
+  return [...projetIdsDuCluster.values()];
+}
+
+// Numero of each projet of the cluster, or undefined for the projets that are not immatriculés yet.
+async function getNumerosDesProjets(
+  db: NodePgDatabase,
+  projetIds: ProjetId[],
+): Promise<Map<string, string | undefined>> {
+  const numeros = new Map<string, string | undefined>();
+  for (const projetId of projetIds) {
+    numeros.set(cleProjet(projetId), await findNumero(db, projetId.identifiantExterne, projetId.source));
+  }
+  return numeros;
+}
+
+// Gives a single numero to every cluster of projets linked by paires candidates with a score of 1:
+//   - when no projet of the cluster is immatriculé, a new numero is created for all of them;
+//   - when they share exactly one numero, the projets that are not immatriculé yet get it;
+//   - when they have several numeros, a merge is needed: it is logged, and nothing is written.
+// Returns the number of clusters for which something was written.
 async function immatriculerPairesCandidates(db: NodePgDatabase): Promise<number> {
-  console.log("Immatriculation des paires candidates")
+  console.log("Immatriculation des paires candidates");
   const { rows: pairesCandidates } = await db.execute<PaireCandidate>(sql`
     SELECT pc.identifiant_externe_a, pc.source_a, pc.identifiant_externe_b, pc.source_b
     FROM gold.paires_candidates pc
     WHERE pc.score = 1
   `);
 
+  // Numeros of the clusters already processed: every projet of such a cluster has been handled.
+  const numerosDejaTraites = new Set<string>();
   let total = 0;
-  for (const [index, paireCandidate] of pairesCandidates.entries()) {
-    const numeroA = await findNumero(db, paireCandidate.identifiant_externe_a, paireCandidate.source_a);
-    const numeroB = await findNumero(db, paireCandidate.identifiant_externe_b, paireCandidate.source_b);
 
-    if (numeroA === undefined && numeroB === undefined) {
-      await immatriculerPaire(db, paireCandidate);
+  for (const [index, paireCandidate] of pairesCandidates.entries()) {
+    const projetIdCourant: ProjetId = {
+      identifiantExterne: paireCandidate.identifiant_externe_a,
+      source: paireCandidate.source_a,
+    };
+
+    const numeroA = await findNumero(db, projetIdCourant.identifiantExterne, projetIdCourant.source);
+    if (numeroA !== undefined && numerosDejaTraites.has(numeroA)) {
+      continue;
+    }
+
+    const projetIdsDuCluster = await getProjetIdsDuCluster(db, projetIdCourant);
+    const numerosParProjet = await getNumerosDesProjets(db, projetIdsDuCluster);
+    const numerosDuCluster = [
+      ...new Set([...numerosParProjet.values()].filter((numero): numero is string => numero !== undefined)),
+    ];
+
+    if (numerosDuCluster.length > 1) {
+      fusionNecessaire(numerosDuCluster);
+    } else if (numerosDuCluster.length === 1) {
+      // Links every projet of the cluster that is not immatriculé yet to the cluster's numero.
+      const [numero] = numerosDuCluster;
+      const projetIdsALier = projetIdsDuCluster.filter(
+        (projetId) => numerosParProjet.get(cleProjet(projetId)) === undefined,
+      );
+      for (const projetId of projetIdsALier) {
+        await lierProjet(db, numero, projetId.identifiantExterne, projetId.source);
+      }
+      if (projetIdsALier.length > 0) {
+        total++;
+      }
+    } else {
+      // No projet of the cluster is immatriculé: the first two get a new numero, the others are
+      // linked to it. A cluster always comes from a paire, so it has at least two projets.
+      const [projetA, projetB, ...autresProjetIds] = projetIdsDuCluster;
+      await immatriculerPaire(db, {
+        identifiant_externe_a: projetA.identifiantExterne,
+        source_a: projetA.source,
+        identifiant_externe_b: projetB.identifiantExterne,
+        source_b: projetB.source,
+      });
+      const numero = await findNumero(db, projetA.identifiantExterne, projetA.source);
+      if (numero === undefined) {
+        throw new Error(`Numéro introuvable juste après l'immatriculation de ${cleProjet(projetA)}`);
+      }
+      for (const projetId of autresProjetIds) {
+        await lierProjet(db, numero, projetId.identifiantExterne, projetId.source);
+      }
+      // The new numero belongs to this cluster: the other paires of the cluster can be skipped.
+      numerosDuCluster.push(numero);
       total++;
-    } else if (numeroA !== undefined && numeroB === undefined) {
-      await lierProjet(db, numeroA, paireCandidate.identifiant_externe_b, paireCandidate.source_b);
-      total++;
-    } else if (numeroA === undefined && numeroB !== undefined) {
-      await lierProjet(db, numeroB, paireCandidate.identifiant_externe_a, paireCandidate.source_a);
-      total++;
+    }
+
+    for (const numero of numerosDuCluster) {
+      numerosDejaTraites.add(numero);
     }
 
     // Progress, every 1000 paires read, whether or not they led to a write.
     if ((index + 1) % 1000 === 0) {
-      console.log(`${index + 1} paires candidates traitées, dont ${total} immatriculées`);
+      console.log(`${index + 1} paires candidates traitées, ${total} clusters immatriculés`);
     }
   }
 
-  console.log(`Terminé : ${total} paires candidates immatriculées`);
+  console.log(`Terminé : ${total} clusters immatriculés`);
   return total;
 }
 
