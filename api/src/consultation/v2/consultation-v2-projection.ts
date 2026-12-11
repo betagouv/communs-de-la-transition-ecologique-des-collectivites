@@ -155,13 +155,19 @@ const LISTES = new Set(["implantation", "territoire_concerne", "identifiants_rnb
 export const camel = (column: string): string =>
   column.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()).replace(/Ht$/, "HT");
 
-/** A read-model row → the fields of schema v1 the caller may read, as the profile lists them. */
+/**
+ * A read-model row → the fields of schema v1 the caller may read, as the profile lists them. The
+ * `etat` columns go in an `instruction` block (Instruction module), present for State services
+ * only: the key is absent, not null, for the others.
+ */
 export function serialiser<T>(table: TableDiffusee, row: ReadModelRow, acces: Acces): T {
   const champs: Record<string, unknown> = {};
+  const instruction: Record<string, unknown> = {};
   for (const [colonne, niveau] of Object.entries(PROFIL_DIFFUSION[table])) {
     if ((niveau === "etat" && !acces.etat) || !(colonne in row)) continue;
-    champs[camel(colonne)] = row[colonne] ?? (LISTES.has(colonne) ? [] : null);
+    (niveau === "etat" ? instruction : champs)[camel(colonne)] = row[colonne] ?? (LISTES.has(colonne) ? [] : null);
   }
+  if (acces.etat && Object.values(PROFIL_DIFFUSION[table]).includes("etat")) champs.instruction = instruction;
   return champs as T;
 }
 

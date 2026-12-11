@@ -11,12 +11,9 @@ const strList = (description?: string) => ApiProperty({ type: [String], descript
 const OUVERTURE =
   "`ouvert` (republiable), `public_sans_licence` (public, sans licence de réutilisation) ou `interne` (services de l'État habilités). Le read-model contient aussi des lignes `bloque` : elles ne sont jamais servies.";
 const ORIGINE = "`Déclaré`, `Instruit`, `Publié` ou `Calculé`.";
-// Fields reserved to State services (`etat` in PROFIL_DIFFUSION): absent from the answer otherwise.
-const ETAT = "Réservé aux services de l'État (clé `interne_etat`), absent sinon.";
-const etatStr = (description?: string) =>
-  ApiPropertyOptional({ type: String, nullable: true, description: description ? `${description} ${ETAT}` : ETAT });
-const etatNum = (description?: string) =>
-  ApiPropertyOptional({ type: Number, nullable: true, description: description ? `${description} ${ETAT}` : ETAT });
+// Fields reserved to State services (`etat` in PROFIL_DIFFUSION) are served in an `instruction` block,
+// absent from the answer otherwise.
+const INSTRUCTION = "Module Instruction. Réservé aux services de l'État (clé `interne_etat`), absent sinon.";
 
 export class ProvenanceV2Dto {
   @ApiProperty({ description: "Provenance de la donnée (ex. dgcl, fonds-vert, agences-eau)." })
@@ -33,6 +30,27 @@ export class ProvenanceV2Dto {
   ouverture!: string;
 }
 
+export class InstructionFinancementV2Dto {
+  @str("Organisme qui paie l'aide quand il diffère du financeur (ex. ASP pour la PAC).")
+  payeur?: string | null;
+  @str("État de l'engagement Chorus.")
+  etatEngagement?: string | null;
+  @str()
+  referenceDecision?: string | null;
+  @str()
+  referenceAutre?: string | null;
+  @str()
+  motifCloture?: string | null;
+  @num()
+  motifClotureConfiance?: number | null;
+  @num("€ HT")
+  assietteEligibleHT?: number | null;
+  @num()
+  tauxAide?: number | null;
+  @num("Rang de priorité préfectorale.")
+  rangPriorite?: number | null;
+}
+
 export class FinancementV2Dto {
   @ApiProperty({ format: "uuid" })
   id!: string;
@@ -46,8 +64,6 @@ export class FinancementV2Dto {
   programme!: string | null;
   @str()
   aideId!: string | null;
-  @etatStr("Organisme qui paie l'aide quand il diffère du financeur (ex. ASP pour la PAC).")
-  payeur?: string | null;
   @str("SIRET du bénéficiaire. Jamais servi pour une personne physique.")
   beneficiaireSiret!: string | null;
   @str("RNA du bénéficiaire. Jamais servi pour une personne physique.")
@@ -68,8 +84,6 @@ export class FinancementV2Dto {
   statutSource!: string | null;
   @date("Date à laquelle le statut a été constaté.")
   dateStatut!: string | null;
-  @etatStr("État de l'engagement Chorus.")
-  etatEngagement?: string | null;
   @str(ORIGINE)
   origine!: string | null;
   @num("€")
@@ -78,10 +92,6 @@ export class FinancementV2Dto {
   montantAttribue!: number | null;
   @num("€")
   montantPaye!: number | null;
-  @etatNum("€ HT. Module Instruction.")
-  assietteEligibleHT?: number | null;
-  @etatNum("Module Instruction.")
-  tauxAide?: number | null;
   @date()
   dateDepot!: string | null;
   @date("Date de la décision (accord ou refus).")
@@ -92,18 +102,10 @@ export class FinancementV2Dto {
   referenceDossier!: string | null;
   @str()
   numeroEngagementJuridique!: string | null;
-  @etatStr()
-  referenceDecision?: string | null;
-  @etatStr()
-  referenceAutre?: string | null;
-  @etatStr("Module Instruction.")
-  motifCloture?: string | null;
-  @etatNum("Module Instruction.")
-  motifClotureConfiance?: number | null;
-  @etatNum("Rang de priorité préfectorale. Module Instruction.")
-  rangPriorite?: number | null;
   @ApiProperty({ description: OUVERTURE })
   ouverture!: string;
+  @ApiPropertyOptional({ type: InstructionFinancementV2Dto, description: INSTRUCTION })
+  instruction?: InstructionFinancementV2Dto;
   @ApiProperty({ type: [ProvenanceV2Dto], description: "Traces de cette aide dans les sources." })
   provenances!: ProvenanceV2Dto[];
 }
@@ -185,6 +187,13 @@ export class LienProjetFicheV2Dto {
   ouverture!: string;
 }
 
+export class InstructionProjetV2Dto {
+  @str("`Coût du projet`, `Dépenses éligibles` ou `Dépenses d'un dossier`.")
+  budgetBase?: string | null;
+  @str("SIRET du maître d'ouvrage délégué.")
+  maitreOuvrageDelegueSiret?: string | null;
+}
+
 export class ProjetV2Dto {
   @ApiProperty({ format: "uuid", description: "Identifiant du projet dans le read-model." })
   id!: string;
@@ -208,8 +217,6 @@ export class ProjetV2Dto {
   phaseStatut!: string | null;
   @num("€ HT")
   budgetPrevisionnelHT!: number | null;
-  @etatStr("`Coût du projet`, `Dépenses éligibles` ou `Dépenses d'un dossier`.")
-  budgetBase?: string | null;
   @date()
   dateDebutPrevue!: string | null;
   @date()
@@ -230,8 +237,6 @@ export class ProjetV2Dto {
   porteurCategorieJuridique!: string | null;
   @str("Type d'acteur. Vide tant que le référentiel des catégories n'est pas branché côté ETL.")
   porteurTypeActeur!: string | null;
-  @etatStr()
-  maitreOuvrageDelegueSiret?: string | null;
   @str("Collectivité qui porte ou suit le projet.")
   collectiviteResponsableSiren!: string | null;
   @strList(
@@ -255,6 +260,8 @@ export class ProjetV2Dto {
   origines!: Record<string, { provenance: string; origine: string }>;
   @ApiProperty({ description: OUVERTURE })
   ouverture!: string;
+  @ApiPropertyOptional({ type: InstructionProjetV2Dto, description: INSTRUCTION })
+  instruction?: InstructionProjetV2Dto;
   @ApiProperty({ type: [FinancementV2Dto] })
   financements!: FinancementV2Dto[];
   @ApiProperty({ type: [ProvenanceV2Dto] })
