@@ -168,7 +168,12 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         implantation: ["COM-75056"],
         territoire_concerne: ["75056"],
         budget_base: "Coût du projet",
-        origines: { phase: { provenance: "dgcl", origine: "Publié" } },
+        // keys of fields the v2 does not serve (or serves to the State only) sit in the base
+        origines: {
+          phase: { provenance: "dgcl", origine: "Publié" },
+          territoireConcerne: { provenance: "dgcl", origine: "Calculé" },
+          budgetBase: { provenance: "dgcl", origine: "Publié" },
+        },
       });
       await projet(STATION, "Station d'épuration", {
         ouverture: "public_sans_licence",
@@ -192,6 +197,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       // as the ETL publishes a natural person (§7.3): neutral title, no identifier, the department only
       await projet(ARTISAN, "Aide à une personne physique", {
         porteur_categorie_juridique: "1000",
+        porteur_protection: "Personne physique",
         implantation: ["DEP-75"],
       });
       await projet(TET, "Fiche TeT", { implantation: ["COM-75056"] });
@@ -206,7 +212,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       await projet(DEPARTEMENTAL, "Projet départemental", { implantation: ["DEP-33"] });
 
       await provenance("Projet opérationnel", ECOLE, "dgcl", "dgcl-1");
-      // one provenance per object: (objet_type, objet_id) is the primary key of read_model.provenances
+      // one trace per object here; the primary key of read_model.provenances allows several
       await provenance("Projet opérationnel", CORSE, "fonds-vert", "fv-1");
       await provenance("Projet opérationnel", DOM, "ademe", "ademe-1");
       await provenance("Projet opérationnel", DEPARTEMENTAL, "kohesio", "k-1");
@@ -228,6 +234,11 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         assiette_eligible_ht: 100000,
         taux_aide: 0.8,
         reference_decision: "ARR-2026-1",
+        beneficiaire_siren: PARIS_SIREN,
+        beneficiaire_rna: "W751000001",
+        beneficiaire_categorie_juridique: "7210",
+        dispositif_code: "DETR-1",
+        statut_source: "Accordé",
       });
       await financement(ECOLE_FV, ECOLE, {
         financeur: "État (ministère de la Transition écologique)",
@@ -286,7 +297,8 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         ban_id: "75056_1",
         latitude: 48.85,
         longitude: 2.35,
-        commune_insee: "75056",
+        rnb_id: "RNB-FICTIF-1",
+        uai: "0750001A",
         origine: "Publié",
         ouverture: "ouvert",
       });
@@ -395,10 +407,11 @@ describe("ConsultationV2Service (integration, read-model)", () => {
           porteurTypeActeur: "Commune",
           collectiviteResponsableSiren: PARIS_SIREN,
           implantation: ["COM-75056"],
-          territoireConcerne: ["75056"],
           ouverture: "ouvert",
         });
-        expect(ecole).not.toHaveProperty("_source");
+        for (const champ of ["_source", "territoireConcerne", "identifiantsRnb", "identifiantsUai"]) {
+          expect(ecole).not.toHaveProperty(champ);
+        }
       });
 
       it("nests several financements, each with its own provenances", () => {
@@ -409,6 +422,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
           programme: "DETR",
           montantAttribue: 80000,
           dateDecision: "2023-05-01",
+          beneficiaireSiren: PARIS_SIREN,
         });
         expect(detr.provenances.map((p) => p.idSource)).toEqual(["dgcl-1-detr"]);
         expect(fv).toMatchObject({ programme: "Fonds vert", montantDemande: 50000, dateDecision: null });
@@ -417,28 +431,44 @@ describe("ConsultationV2Service (integration, read-model)", () => {
 
       it("nests its provenance, several classifications, localisations, participations and links", () => {
         expect(ecole.provenances.map((p) => [p.provenance, p.idSource])).toEqual([["dgcl", "dgcl-1"]]);
-        expect(ecole.provenances[0]).toMatchObject({
-          apport: "Projet",
-          rapprochement: "Inchangé",
-          dateCollecte: "2026-12-01",
-        });
-        expect(ecole.classifications.map((c) => [c.nomenclature, c.code])).toEqual([
+        expect(ecole.provenances).toEqual([{ provenance: "dgcl", idSource: "dgcl-1", apport: "Projet" }]);
+        expect(ecole.labels.map((c) => [c.nomenclature, c.code])).toEqual([
           ["Site", "École"],
           ["Thématique", "Bâtiments publics"],
         ]);
         expect(ecole.localisations).toEqual([
-          expect.objectContaining({ adresse: "1 rue de l'École", latitude: 48.85, communeInsee: "75056" }),
+          expect.objectContaining({
+            adresse: "1 rue de l'École",
+            latitude: 48.85,
+            rnbId: "RNB-FICTIF-1",
+            uai: "0750001A",
+          }),
         ]);
+        expect(ecole.localisations[0]).not.toHaveProperty("communeInsee");
         expect(ecole.participations).toEqual([expect.objectContaining({ programme: "PVD", millesime: 2024 })]);
-        expect(ecole.liensProjetsPlans[0]).toMatchObject({ planTransitionId: uuid(800), statutLien: "Confirmé" });
-        expect(ecole.liensProjetsFiches[0]).toMatchObject({ ficheActionId: uuid(850), statutLien: "Confirmé" });
+        expect(ecole.plans[0]).toMatchObject({ planTransitionId: uuid(800), statutLien: "Confirmé" });
+        expect(ecole.fiches[0]).toMatchObject({ ficheActionId: uuid(850), statutLien: "Confirmé" });
       });
 
       it("never nests the classifications of a fiche, and leaves resources empty when there is none", async () => {
         const station = (await lire({})).data.find((p) => p.id === STATION)!;
         expect(station.financements).toEqual([]);
-        expect(station.classifications).toEqual([]);
-        expect(station.liensProjetsPlans).toEqual([]);
+        expect(station.labels).toEqual([]);
+        expect(station.plans).toEqual([]);
+      });
+
+      it("serves porteurProtection as published, null on a line that is not reduced", async () => {
+        const tous = (await lire({})).data;
+        expect(tous.find((p) => p.id === ARTISAN)!.porteurProtection).toBe("Personne physique");
+        expect(tous.find((p) => p.id === ECOLE)!.porteurProtection).toBeNull();
+      });
+
+      it("serves neither beneficiaireRna, beneficiaireCategorieJuridique nor dispositifCode", () => {
+        for (const f of ecole.financements) {
+          for (const champ of ["beneficiaireRna", "beneficiaireCategorieJuridique", "dispositifCode"]) {
+            expect(f).not.toHaveProperty(champ);
+          }
+        }
       });
 
       it("serves implantation as published, a department only", async () => {
@@ -490,6 +520,30 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(ids((await lire({ porteurSiren: BORDEAUX_SIREN }, TURGOT)).data)).toEqual([CRTE]);
         const crte = (await lire({}, TURGOT)).data.find((p) => p.id === CRTE)!;
         expect(crte).toMatchObject({ porteurSiret: null, porteurSiren: BORDEAUX_SIREN });
+      });
+
+      it("provenance: a project with several traces is served once, with all of them, found by any", async () => {
+        const MULTI = uuid(21);
+        await projet(MULTI, "Projet aux traces multiples", { implantation: ["COM-75056"] });
+        await provenance("Projet opérationnel", MULTI, "source-multi", "m-2");
+        await provenance("Projet opérationnel", MULTI, "dgcl", "z-1");
+        await provenance("Projet opérationnel", MULTI, "dgcl", "a-1");
+        try {
+          const tous = await walk((cursor) => service.projets({ limit: 2, cursor }, SANS_SCOPE));
+          expect(ids(tous).filter((id) => id === MULTI)).toHaveLength(1);
+          expect(ids(tous)).toEqual([...VISIBLES_SANS_SCOPE, MULTI].sort());
+          const multi = tous.find((p) => p.id === MULTI)!;
+          expect(multi.provenances.map((p) => [p.provenance, p.idSource])).toEqual([
+            ["dgcl", "a-1"],
+            ["dgcl", "z-1"],
+            ["source-multi", "m-2"],
+          ]);
+          expect(ids((await lire({ provenance: "source-multi" })).data)).toEqual([MULTI]);
+          expect(ids((await lire({ provenance: "dgcl" })).data)).toContain(MULTI);
+        } finally {
+          await testDbService.database.execute(sql`DELETE FROM read_model.provenances WHERE objet_id = ${MULTI}`);
+          await testDbService.database.execute(sql`DELETE FROM read_model.projets_operationnels WHERE id = ${MULTI}`);
+        }
       });
 
       it("provenance: a project traced in that source", async () => {
@@ -548,11 +602,11 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       it("hides the nested lines the caller may not see, on an otherwise visible project", async () => {
         const sans = (await lire({})).data.find((p) => p.id === MIXTE)!;
         expect(sans.financements.map((f) => f.id)).toEqual([MIXTE_OUVERT]);
-        expect(sans.classifications).toEqual([]);
+        expect(sans.labels).toEqual([]);
 
         const avec = (await lire({}, TURGOT)).data.find((p) => p.id === MIXTE)!;
         expect(avec.financements.map((f) => f.id)).toEqual([MIXTE_OUVERT, MIXTE_INTERNE]);
-        expect(avec.classifications.map((c) => c.code)).toEqual(["Eau"]);
+        expect(avec.labels.map((c) => c.code)).toEqual(["Eau"]);
       });
 
       it("does not let a filter reveal a line the caller may not see", async () => {
@@ -579,10 +633,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
     describe("links to plans and fiches", () => {
       const liens = async (caller: string) => {
         const ecole = (await lire({}, caller)).data.find((p) => p.id === ECOLE)!;
-        return [
-          ecole.liensProjetsPlans.map((l) => l.planTransitionId),
-          ecole.liensProjetsFiches.map((l) => l.ficheActionId),
-        ];
+        return [ecole.plans.map((l) => l.planTransitionId), ecole.fiches.map((l) => l.ficheActionId)];
       };
 
       it("serves only the links whose target the caller may see", async () => {
@@ -646,6 +697,9 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(ecole).not.toHaveProperty("instruction");
         expect(ecole).not.toHaveProperty("budgetBase");
         expect(ecole.origines).toEqual({ phase: { provenance: "dgcl", origine: "Publié" } });
+        for (const cle of ["budgetBase", "maitreOuvrageDelegueSiret", "territoireConcerne"]) {
+          expect(ecole.origines).not.toHaveProperty(cle);
+        }
         for (const f of ecole.financements) {
           expect(f).not.toHaveProperty("instruction");
           for (const champ of ["motifCloture", "rangPriorite", "assietteEligibleHT", "tauxAide", "referenceDecision"]) {
@@ -659,6 +713,11 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         const ecole = (await lire({}, TURGOT)).data.find((p) => p.id === ECOLE)!;
         expect(ecole).not.toHaveProperty("budgetBase");
         expect(ecole.instruction?.budgetBase).toBe("Coût du projet");
+        // the key of a field reserved to the State is served to the State only; `territoireConcerne` never
+        expect(ecole.origines).toEqual({
+          phase: { provenance: "dgcl", origine: "Publié" },
+          budgetBase: { provenance: "dgcl", origine: "Publié" },
+        });
         expect(ecole.financements[0]).not.toHaveProperty("motifCloture");
         expect(ecole.financements[0].instruction).toEqual({
           payeur: null,
@@ -720,7 +779,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       it("opendata serves the `ouvert` lines only, at project and nested level", async () => {
         const all = await walk((cursor) => service.projetsExport("opendata", { limit: 2, cursor }));
         expect(ids(all)).toEqual(OPENDATA);
-        const lignes = all.flatMap((p) => [p, ...p.financements, ...p.classifications, ...p.provenances]);
+        const lignes = all.flatMap((p) => [p, ...p.financements, ...p.labels]);
         expect(lignes.length).toBeGreaterThan(OPENDATA.length);
         for (const ligne of lignes) expect(ligne.ouverture).toBe("ouvert");
         for (const p of all) {

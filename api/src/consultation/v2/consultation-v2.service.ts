@@ -20,10 +20,10 @@ import {
   TableDiffusee,
 } from "./consultation-v2-projection";
 import {
-  ClassificationV2Dto,
+  LabelV2Dto,
   FinancementV2Dto,
-  LienProjetFicheV2Dto,
-  LienProjetPlanV2Dto,
+  LienFicheV2Dto,
+  LienPlanV2Dto,
   LocalisationV2Dto,
   ParticipationV2Dto,
   ProjetV2Dto,
@@ -250,11 +250,11 @@ export class ConsultationV2Service {
         ...f,
         provenances: provenancesOf(f.id),
       }));
-      projet.classifications = de<ClassificationV2Dto>("classifications", classifications.get(id));
+      projet.labels = de<LabelV2Dto>("classifications", classifications.get(id));
       projet.localisations = de<LocalisationV2Dto>("localisations", localisations.get(id));
       projet.participations = de<ParticipationV2Dto>("participations", participations.get(id));
-      projet.liensProjetsPlans = de<LienProjetPlanV2Dto>("liens_projets_plans", liensPlans.get(id));
-      projet.liensProjetsFiches = de<LienProjetFicheV2Dto>("liens_projets_fiches", liensFiches.get(id));
+      projet.plans = de<LienPlanV2Dto>("liens_projets_plans", liensPlans.get(id));
+      projet.fiches = de<LienFicheV2Dto>("liens_projets_fiches", liensFiches.get(id));
       return projet;
     });
   }
@@ -288,7 +288,7 @@ export class ConsultationV2Service {
     return groupBy(rows);
   }
 
-  // Provenances of objects of given types, on the primary key (objet_type, objet_id).
+  // Provenances of objects of given types, on (objet_type, objet_id), indexed by objet_id.
   private async provenances(parType: [string, string[]][], acces: Acces): Promise<Map<string, ReadModelRow[]>> {
     const lots = await Promise.all(
       parType

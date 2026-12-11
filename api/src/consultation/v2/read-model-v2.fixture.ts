@@ -1,7 +1,9 @@
-// Test fixture: the read-model tables as the ETL publishes them, aligned on schema v1 B (`origines`,
-// no coût réalisé, priorisation nor financeur category: ETL branch feat/read-model-profil-b).
+// Test fixture: the read-model tables as the ETL publishes them, aligned on the published schema v1
+// specification (decision of 11/12/2026: `origines`, one trace per (object, source, idSource), SIREN of
+// the beneficiary, `rnb_id` and `uai` on the points, no `commune_insee` nor `date_lien`, `plan_financement`
+// as text, `relations_projets.type` and `numero_projet`).
 // DDL mirrors `sql/read_model_v1.sql` of api-projets-collectivites-etl
-// (column names and order, except plans_transition and fiches_action, reduced to the columns the API
+// (column names, except plans_transition and fiches_action, reduced to the columns the API
 // reads; the types are those the build query gives them), and `read_model._publication` mirrors
 // `publier()` in `src/etl/readmodel.py`. Rows are fictitious.
 //
@@ -31,12 +33,11 @@ export const READ_MODEL_DDL = [
         porteur_rna text,
         porteur_categorie_juridique text,
         porteur_type_acteur text,
+        porteur_protection text,
         maitre_ouvrage_delegue_siret text,
         collectivite_responsable_siren text,
         implantation text[],
         territoire_concerne text[],
-        identifiants_rnb text[],
-        identifiants_uai text[],
         besoins text[],
         origines jsonb NOT NULL DEFAULT '{}'::jsonb,
         ouverture text,
@@ -46,9 +47,10 @@ export const READ_MODEL_DDL = [
         projet_operationnel_id uuid,
         adresse text,
         ban_id text,
+        rnb_id text,
+        uai text,
         latitude double precision,
         longitude double precision,
-        commune_insee text,
         origine text,
         ouverture text
       )`,
@@ -76,13 +78,14 @@ export const READ_MODEL_DDL = [
   sql`CREATE TABLE read_model.financements (
         id uuid PRIMARY KEY,
         projet_operationnel_id uuid,
-        plan_financement_id uuid,
+        plan_financement text,
         financeur text,
         instructeur text,
         programme text,
         aide_id text,
         payeur text,
         beneficiaire_siret text,
+        beneficiaire_siren text,
         beneficiaire_rna text,
         beneficiaire_categorie_juridique text,
         dispositif text,
@@ -117,7 +120,6 @@ export const READ_MODEL_DDL = [
         plan_transition_id uuid,
         statut_lien text,
         origine text,
-        date_lien date,
         ouverture text
       )`,
   sql`CREATE TABLE read_model.liens_projets_fiches (
@@ -125,7 +127,15 @@ export const READ_MODEL_DDL = [
         fiche_action_id uuid,
         statut_lien text,
         origine text,
-        date_lien date,
+        ouverture text
+      )`,
+  sql`CREATE TABLE read_model.relations_projets (
+        projet_operationnel_id uuid,
+        type text,
+        projet_cible_id uuid,
+        numero_projet text,
+        statut_lien text,
+        origine text,
         ouverture text
       )`,
   sql`CREATE TABLE read_model.provenances (
@@ -137,7 +147,7 @@ export const READ_MODEL_DDL = [
         rapprochement text,
         date_collecte date,
         ouverture text,
-        PRIMARY KEY (objet_type, objet_id)
+        PRIMARY KEY (objet_type, objet_id, provenance, id_source)
       )`,
   // the indexes of the ETL (sql/read_model_v1.sql): without them a large page is not realistic
   sql`CREATE INDEX idx_provenances_objet_id ON read_model.provenances (objet_id)`,

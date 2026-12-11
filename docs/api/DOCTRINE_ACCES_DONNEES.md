@@ -137,12 +137,12 @@ Cellar `communs`, sous `exports/` uniquement (le bucket porte aussi les logos de
 
 La V2 sert le **read-model** que l'ETL publie chaque nuit dans le schéma Postgres `read_model`
 (bascule atomique, `read_model._publication`), au schéma commun v1 : chaque projet est servi avec
-ses ressources liées imbriquées (`financements`, `provenances`, `classifications`, `localisations`,
-`participations`, `liensProjetsPlans`, `liensProjetsFiches`). La v1 est inchangée. Mêmes clés d'API,
+ses ressources liées imbriquées (`financements`, `provenances`, `labels`, `localisations`,
+`participations`, `plans`, `fiches`). La v1 est inchangée. Mêmes clés d'API,
 même garde, mêmes profils, mêmes verrous que ci-dessus, appliqués à chaque ligne de chaque ressource :
 
 1. **Ligne** : `ouverture` de la ligne dans la liste blanche (`visibleOuvertures`). Un projet visible
-   dont une aide, une classification ou une trace est `interne` ne montre pas cette ligne sans le
+   dont une aide, un label ou une trace est `interne` ne montre pas cette ligne sans le
    scope `interne_etat`. `bloque`, null et toute valeur inconnue : servis à personne, exports compris.
    Un objet (projet ou aide) tracé dans une source du registre `CONSOLIDATED_RESTRICTED_SOURCES`
    qui n'est pas ouverte à l'appelant est exclu.
@@ -155,12 +155,16 @@ même garde, mêmes profils, mêmes verrous que ci-dessus, appliqués à chaque 
    délégué, base du budget). Ils sont servis en bloc, dans une propriété `instruction` du projet et
    de l'aide, absente (jamais `null`) pour les autres appelants. Une colonne que la liste ne nomme pas (`_source`, colonne ajoutée
    par l'ETL) ne sort jamais.
+   Alignement sur la spécification v1 (décision du 11/12) : une provenance ne sert que sa clé
+   (`provenance`, `idSource`) et son `apport` ; `origines` ne nomme que les champs servis à l'appelant
+   (la clé d'un champ réservé à l'État n'apparaît pas pour un autre, celle d'un champ que la V2 ne sert
+   pas n'apparaît jamais) ; les blocs liés s'appellent `labels`, `plans` et `fiches`.
 3. **Personnes physiques** (§7.3 ; catégorie juridique de niveau 1 ou 2, ou personne repérée par
    l'ETL dans la source ; décision du 10/12) : **anonymisées par l'ETL, pas par l'API**. Le read-model
    les publie en ligne anonyme (libellé « Aide à une personne physique », ni description, ni SIRET,
    SIREN, adresse, point, commune ni zonage : le département seulement), et son contrat refuse la
    publication sinon (`docs/rules.md` de l'ETL, R4 et R5). La V2 sert le read-model tel quel.
-4. **Liens** : `liensProjetsPlans` et `liensProjetsFiches` ne contiennent que les liens dont le plan
+4. **Liens** : `plans` et `fiches` ne contiennent que les liens dont le plan
    ou la fiche visé est lui-même servable à l'appelant (ouverture visible, aucune provenance
    restreinte).
 

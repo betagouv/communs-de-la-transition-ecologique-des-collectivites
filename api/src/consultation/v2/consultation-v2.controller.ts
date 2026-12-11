@@ -80,8 +80,8 @@ const parseParams = (query: RawQuery): ProjetsV2Params => {
 const REGIME =
   "Accès restreint aux services de l'État (clé d'API dédiée), en lecture seule. Ce n'est pas un jeu de données ouvert. " +
   "Sert le read-model publié chaque nuit par l'ETL, au schéma commun v1 : chaque projet est servi avec ses ressources " +
-  "liées imbriquées (financements, provenances, classifications, localisations, participations, liens aux plans et " +
-  "fiches d'action). Deux verrous se combinent, fail-closed : la ligne (`ouverture` : `ouvert` et `public_sans_licence` " +
+  "liées imbriquées (financements, provenances, labels, localisations, participations, liens aux plans et " +
+  "fiches d'action : `plans`, `fiches`). Deux verrous se combinent, fail-closed : la ligne (`ouverture` : `ouvert` et `public_sans_licence` " +
   "pour tous, `interne` pour les services de l'État habilités ; `bloque`, null et toute valeur inconnue ne sont servis à " +
   "personne) et le champ (module Instruction et modèle interne réservés aux services de l'État). Les personnes physiques (§7.3) sont " +
   "anonymisées par l'ETL avant publication : ligne au libellé neutre, sans identifiant, adresse, coordonnées ni commune. " +
