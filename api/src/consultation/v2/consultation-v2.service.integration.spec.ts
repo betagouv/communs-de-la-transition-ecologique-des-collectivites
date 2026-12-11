@@ -197,6 +197,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       // as the ETL publishes a natural person (§7.3): neutral title, no identifier, the department only
       await projet(ARTISAN, "Aide à une personne physique", {
         porteur_categorie_juridique: "1000",
+        porteur_protection: "Personne physique",
         implantation: ["DEP-75"],
       });
       await projet(TET, "Fiche TeT", { implantation: ["COM-75056"] });
@@ -234,6 +235,9 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         taux_aide: 0.8,
         reference_decision: "ARR-2026-1",
         beneficiaire_siren: PARIS_SIREN,
+        beneficiaire_rna: "W751000001",
+        beneficiaire_categorie_juridique: "7210",
+        dispositif_code: "DETR-1",
         statut_source: "Accordé",
       });
       await financement(ECOLE_FV, ECOLE, {
@@ -451,6 +455,20 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(station.financements).toEqual([]);
         expect(station.labels).toEqual([]);
         expect(station.plans).toEqual([]);
+      });
+
+      it("serves porteurProtection as published, null on a line that is not reduced", async () => {
+        const tous = (await lire({})).data;
+        expect(tous.find((p) => p.id === ARTISAN)!.porteurProtection).toBe("Personne physique");
+        expect(tous.find((p) => p.id === ECOLE)!.porteurProtection).toBeNull();
+      });
+
+      it("serves neither beneficiaireRna, beneficiaireCategorieJuridique nor dispositifCode", () => {
+        for (const f of ecole.financements) {
+          for (const champ of ["beneficiaireRna", "beneficiaireCategorieJuridique", "dispositifCode"]) {
+            expect(f).not.toHaveProperty(champ);
+          }
+        }
       });
 
       it("serves implantation as published, a department only", async () => {

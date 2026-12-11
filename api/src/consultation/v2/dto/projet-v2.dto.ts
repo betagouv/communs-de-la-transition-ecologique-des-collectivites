@@ -68,14 +68,8 @@ export class FinancementV2Dto {
     "SIREN du bénéficiaire, clé de rattachement d'un financement sans projet. Jamais servi pour une personne physique ni pour un porteur de nature inconnue.",
   )
   beneficiaireSiren!: string | null;
-  @str("RNA du bénéficiaire. Jamais servi pour une personne physique ni pour un porteur de nature inconnue.")
-  beneficiaireRna!: string | null;
-  @str()
-  beneficiaireCategorieJuridique!: string | null;
   @str()
   dispositif!: string | null;
-  @str()
-  dispositifCode!: string | null;
   @str()
   formeAide!: string | null;
   @str()
@@ -241,6 +235,10 @@ export class ProjetV2Dto {
   porteurCategorieJuridique!: string | null;
   @str("Type d'acteur du porteur, calculé par l'ETL.")
   porteurTypeActeur!: string | null;
+  @str(
+    "Dit pourquoi la ligne est servie réduite : `Personne physique` ou `Nature inconnue` (§5.4). Null quand la ligne n'est pas réduite. Un `porteurSiret` vide avec cette marque vient de la protection, non de la source.",
+  )
+  porteurProtection!: string | null;
   @str(
     "La collectivité, ou le groupement de collectivités, dont le projet relève. C'est la collectivité que la source désigne comme responsable (par exemple, celle qui déclare et suit le projet dans son outil) ; à défaut, le porteur s'il est une collectivité ; sinon rien. Elle n'est jamais déduite du lieu du projet, qui est dans `implantation`. Elle n'est jamais servie pour une personne physique ni pour un porteur de nature inconnue (§5.4).",
   )

@@ -38,6 +38,7 @@ const PROJET = {
   porteur_siren: "217500016",
   porteur_rna: null,
   porteur_categorie_juridique: "7210",
+  porteur_protection: null,
   implantation: ["COM-75056", "DEP-33"],
   // columns the ETL keeps in the base but the v2 does not serve
   territoire_concerne: ["75056"],
@@ -60,6 +61,7 @@ describe("serialiser", () => {
       porteurSiren: "217500016",
       porteurRna: null,
       porteurCategorieJuridique: "7210",
+      porteurProtection: null,
       implantation: ["COM-75056", "DEP-33"],
       origines: { phase: { provenance: "mec", origine: "Déclaré" } },
       ouverture: "ouvert",
@@ -107,6 +109,10 @@ describe("serialiser", () => {
       id: ID,
       beneficiaireSiren: "217500016",
     });
+    const fin = { id: ID, beneficiaire_rna: "W1", beneficiaire_categorie_juridique: "7210", dispositif_code: "D1" };
+    expect(serialiser<FinancementV2Dto>("financements", fin, OPEN)).toEqual({ id: ID });
+    const protege = { ...PROJET, porteur_protection: "Nature inconnue" };
+    expect(serialiser<ProjetV2Dto>("projets_operationnels", protege, OPEN).porteurProtection).toBe("Nature inconnue");
     const point = { adresse: "1 rue", rnb_id: "RNB-1", uai: "0750001A", commune_insee: "75056", ouverture: "ouvert" };
     expect(serialiser("localisations", point, OPEN)).toEqual({
       adresse: "1 rue",
