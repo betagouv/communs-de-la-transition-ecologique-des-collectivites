@@ -1,5 +1,6 @@
 import { BadRequestException } from "@nestjs/common";
 import { DECORATORS } from "@nestjs/swagger/dist/constants";
+import { PgDialect } from "drizzle-orm/pg-core";
 import {
   Acces,
   camel,
@@ -22,6 +23,7 @@ import {
   ProjetV2Dto,
   ProvenanceV2Dto,
 } from "./dto/projet-v2.dto";
+import { READ_MODEL_DDL } from "./read-model-v2.fixture";
 
 const INTERNE: Acces = { ouvertures: ["ouvert", "public_sans_licence", "interne"], etat: true, interdites: [] };
 const OPEN: Acces = { ouvertures: ["ouvert", "public_sans_licence"], etat: false, interdites: [] };
@@ -221,6 +223,32 @@ describe("the Swagger contract", () => {
     }
     for (const propriete of instruction ? proprietes(instruction) : []) {
       expect(description(instruction!, propriete)).not.toContain("Réservé aux services de l'État");
+    }
+  });
+});
+
+describe("the profile and the read-model DDL of the fixture", () => {
+  // columns of each `CREATE TABLE read_model.<table>` of the fixture, as the ETL names them
+  const colonnesDuDdl = (): Map<string, Set<string>> => {
+    const tables = new Map<string, Set<string>>();
+    for (const ddl of READ_MODEL_DDL) {
+      const texte = new PgDialect().sqlToQuery(ddl).sql;
+      const table = /^CREATE TABLE read_model\.(\w+) \(/.exec(texte)?.[1];
+      if (!table) continue;
+      const colonnes = texte
+        .split("\n")
+        .map((ligne) => /^\s*([a-z_]+) [a-z]/.exec(ligne)?.[1])
+        .filter((c): c is string => !!c && c !== "primary");
+      tables.set(table, new Set(colonnes));
+    }
+    return tables;
+  };
+  it("lists only columns the read-model publishes", () => {
+    const ddl = colonnesDuDdl();
+    for (const [table, colonnes] of Object.entries(PROFIL_DIFFUSION)) {
+      for (const colonne of Object.keys(colonnes)) {
+        expect([table, colonne, ddl.get(table)?.has(colonne)]).toEqual([table, colonne, true]);
+      }
     }
   });
 });

@@ -57,7 +57,6 @@ export const PROFIL_DIFFUSION = {
   },
   financements: {
     id: "tous",
-    plan_financement_id: "tous",
     financeur: "tous",
     instructeur: "tous",
     programme: "tous",

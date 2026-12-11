@@ -504,6 +504,30 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(crte).toMatchObject({ porteurSiret: null, porteurSiren: BORDEAUX_SIREN });
       });
 
+      it("provenance: a project with several traces is served once, with all of them, found by any", async () => {
+        const MULTI = uuid(21);
+        await projet(MULTI, "Projet aux traces multiples", { implantation: ["COM-75056"] });
+        await provenance("Projet opérationnel", MULTI, "source-multi", "m-2");
+        await provenance("Projet opérationnel", MULTI, "dgcl", "z-1");
+        await provenance("Projet opérationnel", MULTI, "dgcl", "a-1");
+        try {
+          const tous = await walk((cursor) => service.projets({ limit: 2, cursor }, SANS_SCOPE));
+          expect(ids(tous).filter((id) => id === MULTI)).toHaveLength(1);
+          expect(ids(tous)).toEqual([...VISIBLES_SANS_SCOPE, MULTI].sort());
+          const multi = tous.find((p) => p.id === MULTI)!;
+          expect(multi.provenances.map((p) => [p.provenance, p.idSource])).toEqual([
+            ["dgcl", "a-1"],
+            ["dgcl", "z-1"],
+            ["source-multi", "m-2"],
+          ]);
+          expect(ids((await lire({ provenance: "source-multi" })).data)).toEqual([MULTI]);
+          expect(ids((await lire({ provenance: "dgcl" })).data)).toContain(MULTI);
+        } finally {
+          await testDbService.database.execute(sql`DELETE FROM read_model.provenances WHERE objet_id = ${MULTI}`);
+          await testDbService.database.execute(sql`DELETE FROM read_model.projets_operationnels WHERE id = ${MULTI}`);
+        }
+      });
+
       it("provenance: a project traced in that source", async () => {
         expect(ids((await lire({ provenance: "fonds-vert" })).data)).toEqual([CORSE]);
         expect(ids((await lire({ provenance: "dgcl" })).data)).toEqual([ECOLE, ARTISAN, MIXTE]);
@@ -655,6 +679,9 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(ecole).not.toHaveProperty("instruction");
         expect(ecole).not.toHaveProperty("budgetBase");
         expect(ecole.origines).toEqual({ phase: { provenance: "dgcl", origine: "Publié" } });
+        for (const cle of ["budgetBase", "maitreOuvrageDelegueSiret", "territoireConcerne"]) {
+          expect(ecole.origines).not.toHaveProperty(cle);
+        }
         for (const f of ecole.financements) {
           expect(f).not.toHaveProperty("instruction");
           for (const champ of ["motifCloture", "rangPriorite", "assietteEligibleHT", "tauxAide", "referenceDecision"]) {
