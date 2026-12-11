@@ -7,7 +7,6 @@ import { teardownTestModule, testModule } from "@test/helpers/test-module";
 import { TestDatabaseService } from "@test/helpers/test-database.service";
 import { refCommunes, refDepartements, refRegions, services } from "@database/schema";
 import { ConfigService } from "@nestjs/config";
-import { ConsultationV2Connection } from "./consultation-v2.connection";
 import { ConsultationV2Service, ProjetsV2Params } from "./consultation-v2.service";
 import { ProjetV2Dto } from "./dto/projet-v2.dto";
 import { READ_MODEL_DDL } from "./read-model-v2.fixture";
@@ -52,11 +51,9 @@ describe("ConsultationV2Service (integration, read-model)", () => {
   let module: TestingModule;
   let testDbService: TestDatabaseService;
 
-  const connection = (env: Record<string, string> = {}) =>
-    new ConsultationV2Connection(
-      { get: (key: string) => ({ CONSULTATION_V2_ENABLED: "true", ...env })[key] } as unknown as ConfigService,
-      testDbService,
-    );
+  const serviceWith = (env: Record<string, string | undefined>) =>
+    new ConsultationV2Service(testDbService, { get: (key: string) => env[key] } as unknown as ConfigService);
+  const enabled = () => serviceWith({ CONSULTATION_V2_ENABLED: "true" });
 
   const insert = (table: string, row: Record<string, unknown>) =>
     testDbService.database.execute(sql`
@@ -128,11 +125,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
     it.each([{}, { CONSULTATION_V2_ENABLED: "false" }, { CONSULTATION_V2_ENABLED: "1" }])(
       "answers 503 with an explicit message, whatever the read-model holds: %j",
       async (env) => {
-        const conn = new ConsultationV2Connection(
-          { get: (k: string) => (env as Record<string, string>)[k] } as unknown as ConfigService,
-          testDbService,
-        );
-        const off = new ConsultationV2Service(conn);
+        const off = serviceWith(env as Record<string, string>);
         const calls = [
           () => off.projets({ limit: 10 }, TURGOT),
           () => off.projet(ECOLE, TURGOT),
@@ -150,7 +143,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
 
   describe("where the ETL has not built the read-model", () => {
     it("answers 503 instead of failing on a missing relation", async () => {
-      const fresh = new ConsultationV2Service(connection());
+      const fresh = enabled();
       await expect(fresh.projets({ limit: 10 }, TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
       await expect(fresh.projet(ECOLE, TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
       await expect(fresh.publication(TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
@@ -161,7 +154,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       const db = testDbService.database;
       await db.execute(sql`CREATE SCHEMA read_model`);
       try {
-        const fresh = new ConsultationV2Service(connection());
+        const fresh = enabled();
         await expect(fresh.projets({ limit: 10 }, TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
       } finally {
         await db.execute(sql`DROP SCHEMA read_model CASCADE`);
@@ -384,7 +377,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       // other suites empty `services`: re-apply the migration rather than rely on the run order
       await db.execute(sql.raw(GRANT_TURGOT));
 
-      service = new ConsultationV2Service(connection());
+      service = enabled();
     });
 
     describe("pagination", () => {

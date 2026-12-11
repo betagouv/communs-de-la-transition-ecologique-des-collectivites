@@ -186,15 +186,8 @@ toujours de la même publication.
 - **Ne pas chevaucher** : le run v1 annule les envois multipart incomplets de tout `exports/`, y compris
   `exports/v2/` (le run v2 n'annule que les siens). Les deux exports ne doivent donc pas tourner en
   même temps : l'écart d'une heure doit rester supérieur à la durée du run v1.
-- Variables : `CONSULTATION_V2_ENABLED=true` (interrupteur général, voir plus haut) ;
-  `READ_MODEL_DATABASE_URL` si l'ETL écrit dans une autre base que celle de l'API : toutes les
-  lectures du read-model passent alors par un pool dédié en lecture seule
-  (`default_transaction_read_only`), alors que les habilitations (`services`) et le référentiel
-  territorial (recherche par région) restent lus dans la base de l'API.
-  Le pool a un délai de connexion de 5 s et un `statement_timeout` de 60 s : une base injoignable ou
-  trop lente donne un 503, pas une file d'attente. L'URL ne doit pas contenir `options=` (refusé au
-  démarrage). La vraie garantie de lecture seule est un **rôle Postgres en lecture seule** sur la base
-  de l'ETL : l'utiliser, la session en lecture seule n'est qu'une seconde barrière.
+- Variable : `CONSULTATION_V2_ENABLED=true` (interrupteur général, voir plus haut). L'ETL écrit le
+  read-model dans la base de l'API (schéma `read_model`) : la v2 le lit avec la connexion de l'API.
 - Le read-model absent (staging, base neuve) : les routes répondent 503, sans effet sur le reste de l'API.
 
 ## Retrait

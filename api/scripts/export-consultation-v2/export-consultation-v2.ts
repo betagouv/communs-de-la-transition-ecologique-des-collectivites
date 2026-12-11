@@ -21,7 +21,6 @@ import { DatabaseService } from "@database/database.service";
 import { CustomLogger } from "@logging/logger.service";
 import { ConsultationV2Service } from "@/consultation/v2/consultation-v2.service";
 import { ConsultationV2ExportGenerator } from "@/consultation/v2/export/consultation-v2-export.generator";
-import { ConsultationV2Connection } from "@/consultation/v2/consultation-v2.connection";
 import { ConsultationV2ExportJob, exportV2SkipReason } from "@/consultation/v2/export/consultation-v2-export.job";
 import { exportStoreFromEnv } from "@/consultation/export/s3-export-store";
 
@@ -31,7 +30,7 @@ import { exportStoreFromEnv } from "@/consultation/export/s3-export-store";
       envFilePath: join(__dirname, `../../.env.${currentEnv}`),
     }),
   ],
-  providers: [DatabaseService, CustomLogger, ConsultationV2Connection, ConsultationV2Service],
+  providers: [DatabaseService, CustomLogger, ConsultationV2Service],
 })
 class ExportConsultationV2Module {}
 
