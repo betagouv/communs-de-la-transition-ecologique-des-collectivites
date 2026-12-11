@@ -1,11 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 
-// Field names are the common schema v1 ones (specification-v1.md), in camelCase. A value the
+// Field names are the common schema v1 ones (specification.md, schema commun v1), in camelCase. A value the
 // sources do not give is null, never invented.
 const str = (description?: string) => ApiPropertyOptional({ type: String, nullable: true, description });
 const num = (description?: string) => ApiPropertyOptional({ type: Number, nullable: true, description });
 const date = (description?: string) =>
   ApiPropertyOptional({ type: String, format: "date", nullable: true, description });
+// Fields the specification makes mandatory: the read-model guarantees them (contract of the ETL).
+const strRequis = (description?: string) => ApiProperty({ type: String, description });
+const dateRequise = (description?: string) => ApiProperty({ type: String, format: "date", description });
 const strList = (description?: string) => ApiProperty({ type: [String], description });
 
 const OUVERTURE =
@@ -20,18 +23,15 @@ export class ProvenanceV2Dto {
   provenance!: string;
   @ApiProperty({ description: "Identifiant de l'objet dans cette provenance." })
   idSource!: string;
-  @ApiProperty({ description: "Ce que la trace apporte : `Projet`, `Fiche action`, `Plan`, `Financement`, `Marché`." })
+  @ApiProperty({
+    description:
+      "Ce que la trace apporte : `Projet`, `Fiche action`, `Plan`, `Financement`, `Marché`. Un projet dont toutes les traces apportent un `Financement` est déduit de ses financements.",
+  })
   apport!: string;
-  @ApiProperty({ description: "`Inchangé`, `Fusionné` ou `Absorbé`." })
-  rapprochement!: string;
-  @date("Dernière collecte de cette trace.")
-  dateCollecte!: string | null;
-  @ApiProperty({ description: OUVERTURE })
-  ouverture!: string;
 }
 
 export class InstructionFinancementV2Dto {
-  @str("Organisme qui paie l'aide quand il diffère du financeur (ex. ASP pour la PAC).")
+  @str("Organisme qui paie l'aide, quand il diffère de l'instructeur (§4.6 ; ex. ASP pour la PAC).")
   payeur?: string | null;
   @str("État de l'engagement Chorus.")
   etatEngagement?: string | null;
@@ -64,8 +64,10 @@ export class FinancementV2Dto {
   programme!: string | null;
   @str()
   aideId!: string | null;
-  @str("SIRET du bénéficiaire. Jamais servi pour une personne physique.")
+  @str("SIRET du bénéficiaire. Jamais servi pour une personne physique ni pour un porteur de nature inconnue.")
   beneficiaireSiret!: string | null;
+  @str("SIREN du bénéficiaire, clé de rattachement d'un financement sans projet.")
+  beneficiaireSiren!: string | null;
   @str("RNA du bénéficiaire. Jamais servi pour une personne physique.")
   beneficiaireRna!: string | null;
   @str()
@@ -78,17 +80,21 @@ export class FinancementV2Dto {
   formeAide!: string | null;
   @str()
   finalite!: string | null;
-  @str("`Envisagé`, `Déposé`, `En instruction`, `Obtenu`, `Refusé`, `Annulé`… (schéma §4.1).")
-  statut!: string | null;
+  @strRequis(
+    "Statut de la décision (§3.3) : `Envisagé`, `Déposé`, `En instruction`, `Obtenu`, `Refusé`, `Abandonné` ou `Annulé`.",
+  )
+  statut!: string;
   @str("Libellé d'origine du statut.")
   statutSource!: string | null;
-  @date("Date à laquelle le statut a été constaté.")
-  dateStatut!: string | null;
-  @str(ORIGINE)
-  origine!: string | null;
+  @dateRequise("Date à laquelle le statut a été constaté.")
+  dateStatut!: string;
+  @strRequis("`Déclaré`, `Instruit` ou `Publié` (jamais `Calculé` pour un financement).")
+  origine!: string;
   @num("€")
   montantDemande!: number | null;
-  @num("€. Vide tant que le statut n'est pas `Obtenu`.")
+  @num(
+    "€. Décision favorable : vide tant que la ligne n'est pas `Obtenu`, reste rempli si elle passe ensuite à `Annulé`.",
+  )
   montantAttribue!: number | null;
   @num("€")
   montantPaye!: number | null;
@@ -110,7 +116,7 @@ export class FinancementV2Dto {
   provenances!: ProvenanceV2Dto[];
 }
 
-export class ClassificationV2Dto {
+export class LabelV2Dto {
   @ApiProperty({ description: "`Thématique`, `Site`, `Intervention`, `Levier SGPE`, `Compétence M57`…" })
   nomenclature!: string;
   @ApiProperty()
@@ -128,16 +134,18 @@ export class ClassificationV2Dto {
 }
 
 export class LocalisationV2Dto {
-  @str("Jamais servie pour une personne physique.")
+  @str("Jamais servie pour une personne physique ni pour un porteur de nature inconnue.")
   adresse!: string | null;
-  @str("Jamais servi pour une personne physique.")
+  @str("Jamais servi pour une personne physique ni pour un porteur de nature inconnue.")
   banId!: string | null;
-  @num("Jamais servie pour une personne physique.")
+  @str("Identifiant du bâtiment (RNB).")
+  rnbId!: string | null;
+  @str("Identifiant de l'établissement scolaire (UAI).")
+  uai!: string | null;
+  @num("Jamais servie pour une personne physique ni pour un porteur de nature inconnue.")
   latitude!: number | null;
-  @num("Jamais servie pour une personne physique.")
+  @num("Jamais servie pour une personne physique ni pour un porteur de nature inconnue.")
   longitude!: number | null;
-  @str()
-  communeInsee!: string | null;
   @str(ORIGINE)
   origine!: string | null;
   @ApiProperty({ description: OUVERTURE })
@@ -161,28 +169,24 @@ export class ParticipationV2Dto {
   ouverture!: string;
 }
 
-export class LienProjetPlanV2Dto {
+export class LienPlanV2Dto {
   @ApiProperty({ format: "uuid" })
   planTransitionId!: string;
   @str("`Proposé`, `Confirmé` ou `Infirmé`.")
   statutLien!: string | null;
   @str(ORIGINE)
   origine!: string | null;
-  @date()
-  dateLien!: string | null;
   @ApiProperty({ description: OUVERTURE })
   ouverture!: string;
 }
 
-export class LienProjetFicheV2Dto {
+export class LienFicheV2Dto {
   @ApiProperty({ format: "uuid" })
   ficheActionId!: string;
   @str("`Proposé`, `Confirmé` ou `Infirmé`.")
   statutLien!: string | null;
   @str(ORIGINE)
   origine!: string | null;
-  @date()
-  dateLien!: string | null;
   @ApiProperty({ description: OUVERTURE })
   ouverture!: string;
 }
@@ -225,37 +229,33 @@ export class ProjetV2Dto {
   dateDebutReelle!: string | null;
   @date()
   dateFinReelle!: string | null;
-  @str("SIRET du porteur. Jamais servi pour une personne physique.")
+  @str("SIRET du porteur. Jamais servi pour une personne physique ni pour un porteur de nature inconnue (§5.4).")
   porteurSiret!: string | null;
   @str(
-    "SIREN du porteur, tel que l'ETL le publie (déduit du SIRET, ou donné par la source quand elle n'a que le SIREN). Jamais servi pour une personne physique.",
+    "SIREN du porteur, tel que l'ETL le publie : déduit du SIRET, donné par la source quand elle n'a que le SIREN, ou calculé par l'ETL pour un porteur nommé. Jamais servi pour une personne physique ni pour un porteur de nature inconnue (§5.4).",
   )
   porteurSiren!: string | null;
-  @str("Jamais servi pour une personne physique.")
+  @str("Jamais servi pour une personne physique ni pour un porteur de nature inconnue (§5.4).")
   porteurRna!: string | null;
-  @str("Catégorie juridique SIRENE. Vide tant que le référentiel des catégories n'est pas branché côté ETL.")
+  @str("Catégorie juridique SIRENE du porteur, calculée par l'ETL.")
   porteurCategorieJuridique!: string | null;
-  @str("Type d'acteur. Vide tant que le référentiel des catégories n'est pas branché côté ETL.")
+  @str("Type d'acteur du porteur, calculé par l'ETL.")
   porteurTypeActeur!: string | null;
-  @str("Collectivité qui porte ou suit le projet.")
+  @str(
+    "La collectivité, ou le groupement de collectivités, dont le projet relève. C'est la collectivité que la source désigne comme responsable (par exemple, celle qui déclare et suit le projet dans son outil) ; à défaut, le porteur s'il est une collectivité ; sinon rien. Elle n'est jamais déduite du lieu du projet, qui est dans `implantation`. Elle n'est jamais servie pour une personne physique ni pour un porteur de nature inconnue (§5.4).",
+  )
   collectiviteResponsableSiren!: string | null;
   @strList(
     "Lieux où le projet est situé, au niveau le plus fin connu, en codes préfixés `COM-` (commune), `DEP-` (département) ou `REG-` (région). Jamais le siège du porteur. Vide si le lieu est inconnu.",
   )
   implantation!: string[];
-  @strList("Communes sur lesquelles le projet a un effet (codes INSEE).")
-  territoireConcerne!: string[];
-  @strList()
-  identifiantsRnb!: string[];
-  @strList()
-  identifiantsUai!: string[];
   @strList()
   besoins!: string[];
   @ApiProperty({
     type: "object",
     additionalProperties: true,
     description:
-      'Pour chaque champ dont la valeur a été calculée ou choisie entre plusieurs sources : `{ provenance, origine }` (`Déclaré`, `Instruit`, `Publié` ou `Calculé`). Un champ absent vient tel quel de la seule provenance de l\'objet. Exemple : `{ "phase": { "provenance": "mec", "origine": "Déclaré" } }`.',
+      'Pour chaque champ servi dont la valeur a été calculée ou choisie entre plusieurs sources : `{ provenance, origine }` (`Déclaré`, `Instruit`, `Publié` ou `Calculé`). Un champ absent vient tel quel de la seule provenance de l\'objet. Exemple : `{ "phase": { "provenance": "mec", "origine": "Déclaré" } }`.',
   })
   origines!: Record<string, { provenance: string; origine: string }>;
   @ApiProperty({ description: OUVERTURE })
@@ -266,16 +266,16 @@ export class ProjetV2Dto {
   financements!: FinancementV2Dto[];
   @ApiProperty({ type: [ProvenanceV2Dto] })
   provenances!: ProvenanceV2Dto[];
-  @ApiProperty({ type: [ClassificationV2Dto] })
-  classifications!: ClassificationV2Dto[];
+  @ApiProperty({ type: [LabelV2Dto] })
+  labels!: LabelV2Dto[];
   @ApiProperty({ type: [LocalisationV2Dto] })
   localisations!: LocalisationV2Dto[];
   @ApiProperty({ type: [ParticipationV2Dto] })
   participations!: ParticipationV2Dto[];
-  @ApiProperty({ type: [LienProjetPlanV2Dto] })
-  liensProjetsPlans!: LienProjetPlanV2Dto[];
-  @ApiProperty({ type: [LienProjetFicheV2Dto] })
-  liensProjetsFiches!: LienProjetFicheV2Dto[];
+  @ApiProperty({ type: [LienPlanV2Dto] })
+  plans!: LienPlanV2Dto[];
+  @ApiProperty({ type: [LienFicheV2Dto] })
+  fiches!: LienFicheV2Dto[];
 }
 
 export class PublicationRefV2Dto {
