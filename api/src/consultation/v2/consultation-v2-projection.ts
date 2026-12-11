@@ -1,24 +1,13 @@
 import { BadRequestException } from "@nestjs/common";
-import {
-  ClassificationV2Dto,
-  FinancementV2Dto,
-  LienProjetFicheV2Dto,
-  LienProjetPlanV2Dto,
-  LocalisationV2Dto,
-  ParticipationV2Dto,
-  ProjetV2Dto,
-  ProvenanceV2Dto,
-} from "./dto/projet-v2.dto";
 
-// Read-model rows come back as jsonb (`to_jsonb(row)`): numbers, ISO dates and arrays are already
-// typed, whatever the column types of the ETL. A column the ETL has not (yet) published reads as
-// null, a column this API does not list is never served (whitelist, fail-closed).
+// Read-model rows come back as jsonb (`to_jsonb(row)`): numbers, ISO dates, arrays and objects are
+// already typed, whatever the column types of the ETL.
 export type ReadModelRow = Record<string, unknown>;
 
 /**
  * What a caller may read of the read-model: the `ouverture` values of the lines (row level, §7.1),
- * whether the level E fields are served (fields reserved to State services) and the sources of
- * the doctrine registry that are not open to the caller.
+ * whether the fields reserved to State services are served, and the sources of the doctrine
+ * registry that are not open to the caller.
  */
 export interface Acces {
   ouvertures: readonly string[];
@@ -26,176 +15,155 @@ export interface Acces {
   interdites: readonly string[];
 }
 
-const camel = (column: string): string =>
+/** Who may read a column: every caller allowed to see the line, or State services only (`interne_etat`). */
+export type Niveau = "tous" | "etat";
+
+/**
+ * Diffusion profile of the v2: for each read-model table, the columns served and who may read each.
+ * A whitelist: a column the ETL publishes and this table does not list is never served; a listed
+ * column the read-model does not publish is left out. Level `etat` (decision of 11/12/2026): the
+ * Instruction module (schema v1 B, line 128) and the fields of the internal model the ETL keeps
+ * (line 181). The keys to the parent object (`projet_operationnel_id`…) are not listed: the
+ * resources are nested in their project.
+ */
+export const PROFIL_DIFFUSION = {
+  projets_operationnels: {
+    id: "tous",
+    numero_projet: "tous",
+    nom: "tous",
+    description: "tous",
+    nature_objet: "tous",
+    nature_objet_origine: "tous",
+    nature_objet_confiance: "tous",
+    phase: "tous",
+    phase_statut: "tous",
+    budget_previsionnel_ht: "tous",
+    budget_base: "etat",
+    date_debut_prevue: "tous",
+    date_fin_prevue: "tous",
+    date_debut_reelle: "tous",
+    date_fin_reelle: "tous",
+    porteur_siret: "tous",
+    porteur_siren: "tous",
+    porteur_rna: "tous",
+    porteur_categorie_juridique: "tous",
+    porteur_type_acteur: "tous",
+    maitre_ouvrage_delegue_siret: "etat",
+    collectivite_responsable_siren: "tous",
+    implantation: "tous",
+    territoire_concerne: "tous",
+    identifiants_rnb: "tous",
+    identifiants_uai: "tous",
+    besoins: "tous",
+    origines: "tous",
+    ouverture: "tous",
+  },
+  financements: {
+    id: "tous",
+    plan_financement_id: "tous",
+    financeur: "tous",
+    instructeur: "tous",
+    programme: "tous",
+    aide_id: "tous",
+    payeur: "etat",
+    beneficiaire_siret: "tous",
+    beneficiaire_rna: "tous",
+    beneficiaire_categorie_juridique: "tous",
+    dispositif: "tous",
+    dispositif_code: "tous",
+    forme_aide: "tous",
+    finalite: "tous",
+    statut: "tous",
+    statut_source: "tous",
+    date_statut: "tous",
+    motif_cloture: "etat",
+    motif_cloture_confiance: "etat",
+    etat_engagement: "etat",
+    origine: "tous",
+    montant_demande: "tous",
+    montant_attribue: "tous",
+    montant_paye: "tous",
+    assiette_eligible_ht: "etat",
+    taux_aide: "etat",
+    date_depot: "tous",
+    date_decision: "tous",
+    annee_programmation: "tous",
+    reference_dossier: "tous",
+    numero_engagement_juridique: "tous",
+    reference_decision: "etat",
+    reference_autre: "etat",
+    rang_priorite: "etat",
+    ouverture: "tous",
+  },
+  provenances: {
+    provenance: "tous",
+    id_source: "tous",
+    apport: "tous",
+    rapprochement: "tous",
+    date_collecte: "tous",
+    ouverture: "tous",
+  },
+  classifications: {
+    nomenclature: "tous",
+    code: "tous",
+    valeur: "tous",
+    origine: "tous",
+    confiance: "tous",
+    methode: "tous",
+    ouverture: "tous",
+  },
+  localisations: {
+    adresse: "tous",
+    ban_id: "tous",
+    latitude: "tous",
+    longitude: "tous",
+    commune_insee: "tous",
+    origine: "tous",
+    ouverture: "tous",
+  },
+  participations: {
+    programme: "tous",
+    millesime: "tous",
+    vague: "tous",
+    code_programme: "tous",
+    statut: "tous",
+    origine: "tous",
+    ouverture: "tous",
+  },
+  liens_projets_plans: {
+    plan_transition_id: "tous",
+    statut_lien: "tous",
+    origine: "tous",
+    date_lien: "tous",
+    ouverture: "tous",
+  },
+  liens_projets_fiches: {
+    fiche_action_id: "tous",
+    statut_lien: "tous",
+    origine: "tous",
+    date_lien: "tous",
+    ouverture: "tous",
+  },
+} as const satisfies Record<string, Record<string, Niveau>>;
+
+export type TableDiffusee = keyof typeof PROFIL_DIFFUSION;
+
+// List columns are served as [] rather than null.
+const LISTES = new Set(["implantation", "territoire_concerne", "identifiants_rnb", "identifiants_uai", "besoins"]);
+
+/** Column name of the read-model → field name of schema v1 (camelCase, `_ht` → `HT`). */
+export const camel = (column: string): string =>
   column.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()).replace(/Ht$/, "HT");
 
-const pick = (row: ReadModelRow, columns: readonly string[]): Record<string, unknown> =>
-  Object.fromEntries(columns.map((c) => [camel(c), row[c] ?? null]));
-
-const list = (value: unknown): string[] => (Array.isArray(value) ? (value as string[]) : []);
-
-const PROJET_P = [
-  "id",
-  "numero_projet",
-  "nom",
-  "description",
-  "nature_objet",
-  "nature_objet_origine",
-  "nature_objet_confiance",
-  "phase",
-  "phase_statut",
-  "phase_origine",
-  "budget_previsionnel_ht",
-  "budget_base",
-  "budget_origine",
-  "cout_realise_ht",
-  "date_cout_realise",
-  "date_debut_prevue",
-  "date_fin_prevue",
-  "date_debut_reelle",
-  "date_fin_reelle",
-  "porteur_categorie_juridique",
-  "porteur_type_acteur",
-  "maitre_ouvrage_delegue_siret",
-  "collectivite_responsable_siren",
-  "ouverture",
-] as const;
-const PROJET_LISTES = [
-  "implantation",
-  "territoire_concerne",
-  "identifiants_rnb",
-  "identifiants_uai",
-  "besoins",
-] as const;
-const PROJET_E = ["priorisation"] as const;
-
-const FINANCEMENT_P = [
-  "id",
-  "plan_financement_id",
-  "financeur",
-  "financeur_categorie",
-  "instructeur",
-  "programme",
-  "aide_id",
-  "payeur",
-  "beneficiaire_categorie_juridique",
-  "dispositif",
-  "dispositif_code",
-  "forme_aide",
-  "finalite",
-  "statut",
-  "statut_source",
-  "date_statut",
-  "etat_engagement",
-  "origine",
-  "montant_demande",
-  "montant_attribue",
-  "montant_paye",
-  "assiette_eligible_ht",
-  "taux_aide",
-  "date_depot",
-  "date_decision",
-  "annee_programmation",
-  "reference_dossier",
-  "numero_engagement_juridique",
-  "reference_decision",
-  "reference_autre",
-  "ouverture",
-] as const;
-const FINANCEMENT_E = ["motif_cloture", "motif_cloture_confiance", "rang_priorite"] as const;
-
-/** The read-model `porteur_siren` first (the only source for a SIREN-only publisher such as the DGCL), else the prefix of a well-formed SIRET. */
-const sirenDuPorteur = (row: ReadModelRow): string | null => {
-  if (typeof row.porteur_siren === "string" && /^\d{9}$/.test(row.porteur_siren)) return row.porteur_siren;
-  return typeof row.porteur_siret === "string" && /^\d{14}$/.test(row.porteur_siret)
-    ? row.porteur_siret.slice(0, 9)
-    : null;
-};
-
-/** Project row → schema v1 object, without its nested resources. */
-export function toProjetV2(row: ReadModelRow, acces: Acces): ProjetV2Dto {
-  // Natural persons (§7.3) are anonymised by the ETL, whose read-model contract refuses to publish otherwise.
-  return {
-    ...pick(row, PROJET_P),
-    porteurSiret: (row.porteur_siret as string | null) ?? null,
-    porteurSiren: sirenDuPorteur(row),
-    porteurRna: (row.porteur_rna as string | null) ?? null,
-    ...Object.fromEntries(PROJET_LISTES.map((c) => [camel(c), list(row[c])])),
-    ...(acces.etat ? pick(row, PROJET_E) : {}),
-    financements: [],
-    provenances: [],
-    classifications: [],
-    localisations: [],
-    participations: [],
-    liensProjetsPlans: [],
-    liensProjetsFiches: [],
-  } as unknown as ProjetV2Dto;
+/** A read-model row → the fields of schema v1 the caller may read, as the profile lists them. */
+export function serialiser<T>(table: TableDiffusee, row: ReadModelRow, acces: Acces): T {
+  const champs: Record<string, unknown> = {};
+  for (const [colonne, niveau] of Object.entries(PROFIL_DIFFUSION[table])) {
+    if ((niveau === "etat" && !acces.etat) || !(colonne in row)) continue;
+    champs[camel(colonne)] = row[colonne] ?? (LISTES.has(colonne) ? [] : null);
+  }
+  return champs as T;
 }
-
-export function toFinancementV2(row: ReadModelRow, provenances: ProvenanceV2Dto[], acces: Acces): FinancementV2Dto {
-  return {
-    ...pick(row, FINANCEMENT_P),
-    beneficiaireSiret: (row.beneficiaire_siret as string | null) ?? null,
-    beneficiaireRna: (row.beneficiaire_rna as string | null) ?? null,
-    ...(acces.etat ? pick(row, FINANCEMENT_E) : {}),
-    provenances,
-  } as unknown as FinancementV2Dto;
-}
-
-export const toLocalisationV2 = (row: ReadModelRow): LocalisationV2Dto =>
-  pick(row, [
-    "adresse",
-    "ban_id",
-    "latitude",
-    "longitude",
-    "commune_insee",
-    "origine",
-    "ouverture",
-  ]) as unknown as LocalisationV2Dto;
-
-export const toProvenanceV2 = (row: ReadModelRow): ProvenanceV2Dto =>
-  pick(row, [
-    "provenance",
-    "id_source",
-    "apport",
-    "rapprochement",
-    "date_collecte",
-    "ouverture",
-  ]) as unknown as ProvenanceV2Dto;
-
-export const toClassificationV2 = (row: ReadModelRow): ClassificationV2Dto =>
-  pick(row, [
-    "nomenclature",
-    "code",
-    "valeur",
-    "origine",
-    "confiance",
-    "methode",
-    "ouverture",
-  ]) as unknown as ClassificationV2Dto;
-
-export const toParticipationV2 = (row: ReadModelRow): ParticipationV2Dto =>
-  pick(row, [
-    "programme",
-    "millesime",
-    "vague",
-    "code_programme",
-    "statut",
-    "origine",
-    "ouverture",
-  ]) as unknown as ParticipationV2Dto;
-
-export const toLienPlanV2 = (row: ReadModelRow): LienProjetPlanV2Dto =>
-  pick(row, [
-    "plan_transition_id",
-    "statut_lien",
-    "origine",
-    "date_lien",
-    "ouverture",
-  ]) as unknown as LienProjetPlanV2Dto;
-
-export const toLienFicheV2 = (row: ReadModelRow): LienProjetFicheV2Dto =>
-  pick(row, ["fiche_action_id", "statut_lien", "origine", "date_lien", "ouverture"]) as unknown as LienProjetFicheV2Dto;
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (value: string): boolean => UUID_REGEX.test(value);

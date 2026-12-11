@@ -11,6 +11,12 @@ const strList = (description?: string) => ApiProperty({ type: [String], descript
 const OUVERTURE =
   "`ouvert` (republiable), `public_sans_licence` (public, sans licence de réutilisation) ou `interne` (services de l'État habilités). Le read-model contient aussi des lignes `bloque` : elles ne sont jamais servies.";
 const ORIGINE = "`Déclaré`, `Instruit`, `Publié` ou `Calculé`.";
+// Fields reserved to State services (`etat` in PROFIL_DIFFUSION): absent from the answer otherwise.
+const ETAT = "Réservé aux services de l'État (clé `interne_etat`), absent sinon.";
+const etatStr = (description?: string) =>
+  ApiPropertyOptional({ type: String, nullable: true, description: description ? `${description} ${ETAT}` : ETAT });
+const etatNum = (description?: string) =>
+  ApiPropertyOptional({ type: Number, nullable: true, description: description ? `${description} ${ETAT}` : ETAT });
 
 export class ProvenanceV2Dto {
   @ApiProperty({ description: "Provenance de la donnée (ex. dgcl, fonds-vert, agences-eau)." })
@@ -34,16 +40,14 @@ export class FinancementV2Dto {
   planFinancementId!: string | null;
   @str("Origine budgétaire de l'aide (ex. État (DGCL), Union européenne, Agence de l'eau Loire-Bretagne).")
   financeur!: string | null;
-  @str("Catégorie du financeur (ex. État et opérateurs, Europe, Collectivités).")
-  financeurCategorie!: string | null;
   @str("Service qui instruit l'aide quand il diffère du financeur.")
   instructeur!: string | null;
   @str("Programme ou dotation (ex. DETR, DSIL, Fonds vert, FEDER).")
   programme!: string | null;
   @str()
   aideId!: string | null;
-  @str()
-  payeur!: string | null;
+  @etatStr("Organisme qui paie l'aide quand il diffère du financeur (ex. ASP pour la PAC).")
+  payeur?: string | null;
   @str("SIRET du bénéficiaire. Jamais servi pour une personne physique.")
   beneficiaireSiret!: string | null;
   @str("RNA du bénéficiaire. Jamais servi pour une personne physique.")
@@ -64,8 +68,8 @@ export class FinancementV2Dto {
   statutSource!: string | null;
   @date("Date à laquelle le statut a été constaté.")
   dateStatut!: string | null;
-  @str("État de l'engagement Chorus.")
-  etatEngagement!: string | null;
+  @etatStr("État de l'engagement Chorus.")
+  etatEngagement?: string | null;
   @str(ORIGINE)
   origine!: string | null;
   @num("€")
@@ -74,10 +78,10 @@ export class FinancementV2Dto {
   montantAttribue!: number | null;
   @num("€")
   montantPaye!: number | null;
-  @num("€ HT")
-  assietteEligibleHT!: number | null;
-  @num()
-  tauxAide!: number | null;
+  @etatNum("€ HT. Module Instruction.")
+  assietteEligibleHT?: number | null;
+  @etatNum("Module Instruction.")
+  tauxAide?: number | null;
   @date()
   dateDepot!: string | null;
   @date("Date de la décision (accord ou refus).")
@@ -88,19 +92,15 @@ export class FinancementV2Dto {
   referenceDossier!: string | null;
   @str()
   numeroEngagementJuridique!: string | null;
-  @str()
-  referenceDecision!: string | null;
-  @str()
-  referenceAutre!: string | null;
-  @ApiPropertyOptional({
-    type: String,
-    nullable: true,
-    description: "Niveau É : servi aux services de l'État seulement (clé `interne_etat`), absent sinon.",
-  })
+  @etatStr()
+  referenceDecision?: string | null;
+  @etatStr()
+  referenceAutre?: string | null;
+  @etatStr("Module Instruction.")
   motifCloture?: string | null;
-  @ApiPropertyOptional({ type: Number, nullable: true, description: "Niveau É, comme `motifCloture`." })
+  @etatNum("Module Instruction.")
   motifClotureConfiance?: number | null;
-  @ApiPropertyOptional({ type: Number, nullable: true, description: "Niveau É, comme `motifCloture`." })
+  @etatNum("Rang de priorité préfectorale. Module Instruction.")
   rangPriorite?: number | null;
   @ApiProperty({ description: OUVERTURE })
   ouverture!: string;
@@ -206,18 +206,10 @@ export class ProjetV2Dto {
   phase!: string | null;
   @str("`En cours`, `En retard`, `En pause`, `Bloqué`, `Abandonné`, `Terminé`.")
   phaseStatut!: string | null;
-  @str(ORIGINE)
-  phaseOrigine!: string | null;
   @num("€ HT")
   budgetPrevisionnelHT!: number | null;
-  @str("`Coût du projet`, `Dépenses éligibles` ou `Dépenses d'un dossier`.")
-  budgetBase!: string | null;
-  @str(ORIGINE)
-  budgetOrigine!: string | null;
-  @num("€ HT")
-  coutRealiseHT!: number | null;
-  @date()
-  dateCoutRealise!: string | null;
+  @etatStr("`Coût du projet`, `Dépenses éligibles` ou `Dépenses d'un dossier`.")
+  budgetBase?: string | null;
   @date()
   dateDebutPrevue!: string | null;
   @date()
@@ -229,7 +221,7 @@ export class ProjetV2Dto {
   @str("SIRET du porteur. Jamais servi pour une personne physique.")
   porteurSiret!: string | null;
   @str(
-    "SIREN du porteur (colonne `porteur_siren` du read-model, à défaut le préfixe d'un SIRET de 14 chiffres ; renseigné aussi quand la source ne publie que le SIREN). Jamais servi pour une personne physique (l'ETL ne le publie pas).",
+    "SIREN du porteur, tel que l'ETL le publie (déduit du SIRET, ou donné par la source quand elle n'a que le SIREN). Jamais servi pour une personne physique.",
   )
   porteurSiren!: string | null;
   @str("Jamais servi pour une personne physique.")
@@ -238,8 +230,8 @@ export class ProjetV2Dto {
   porteurCategorieJuridique!: string | null;
   @str("Type d'acteur. Vide tant que le référentiel des catégories n'est pas branché côté ETL.")
   porteurTypeActeur!: string | null;
-  @str()
-  maitreOuvrageDelegueSiret!: string | null;
+  @etatStr()
+  maitreOuvrageDelegueSiret?: string | null;
   @str("Collectivité qui porte ou suit le projet.")
   collectiviteResponsableSiren!: string | null;
   @strList(
@@ -254,12 +246,13 @@ export class ProjetV2Dto {
   identifiantsUai!: string[];
   @strList()
   besoins!: string[];
-  @ApiPropertyOptional({
-    type: String,
-    nullable: true,
-    description: "Niveau É : servi aux services de l'État seulement (clé `interne_etat`), absent sinon.",
+  @ApiProperty({
+    type: "object",
+    additionalProperties: true,
+    description:
+      'Pour chaque champ dont la valeur a été calculée ou choisie entre plusieurs sources : `{ provenance, origine }` (`Déclaré`, `Instruit`, `Publié` ou `Calculé`). Un champ absent vient tel quel de la seule provenance de l\'objet. Exemple : `{ "phase": { "provenance": "mec", "origine": "Déclaré" } }`.',
   })
-  priorisation?: string | null;
+  origines!: Record<string, { provenance: string; origine: string }>;
   @ApiProperty({ description: OUVERTURE })
   ouverture!: string;
   @ApiProperty({ type: [FinancementV2Dto] })

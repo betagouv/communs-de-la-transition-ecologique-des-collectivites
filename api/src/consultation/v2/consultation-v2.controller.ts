@@ -83,7 +83,7 @@ const REGIME =
   "liées imbriquées (financements, provenances, classifications, localisations, participations, liens aux plans et " +
   "fiches d'action). Deux verrous se combinent, fail-closed : la ligne (`ouverture` : `ouvert` et `public_sans_licence` " +
   "pour tous, `interne` pour les services de l'État habilités ; `bloque`, null et toute valeur inconnue ne sont servis à " +
-  "personne) et le champ (niveau É du schéma réservé aux services de l'État). Les personnes physiques (§7.3) sont " +
+  "personne) et le champ (module Instruction et modèle interne réservés aux services de l'État). Les personnes physiques (§7.3) sont " +
   "anonymisées par l'ETL avant publication : ligne au libellé neutre, sans identifiant, adresse, coordonnées ni commune. " +
   "Une ligne tracée dans une source restreinte pour l'appelant " +
   "est exclue. Le champ `ouverture` dit ce qui peut être republié.";

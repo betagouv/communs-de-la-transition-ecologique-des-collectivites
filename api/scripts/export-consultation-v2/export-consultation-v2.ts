@@ -4,9 +4,9 @@
 // Usage:
 //   node dist/scripts/export-consultation-v2/export-consultation-v2.js --scheduled
 //                                    nightly run from cron.json, a no-op unless
-//                                    CONSULTATION_V2_ENABLED=true and CONSULTATION_V2_EXPORT_ENABLED=true
+//                                    CONSULTATION_V2_EXPORT_ENABLED=true
 //   node dist/scripts/export-consultation-v2/export-consultation-v2.js [--force]
-//                                    manual run (needs CONSULTATION_V2_ENABLED=true); --force publishes an export that lost more
+//                                    manual run; --force publishes an export that lost more
 //                                    than half of its projects (after checking why)
 
 import "dotenv/config";

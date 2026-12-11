@@ -6,7 +6,6 @@ import { inArray, sql } from "drizzle-orm";
 import { teardownTestModule, testModule } from "@test/helpers/test-module";
 import { TestDatabaseService } from "@test/helpers/test-database.service";
 import { refCommunes, refDepartements, refRegions, services } from "@database/schema";
-import { ConfigService } from "@nestjs/config";
 import { ConsultationV2Service, ProjetsV2Params } from "./consultation-v2.service";
 import { ProjetV2Dto } from "./dto/projet-v2.dto";
 import { READ_MODEL_DDL } from "./read-model-v2.fixture";
@@ -51,9 +50,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
   let module: TestingModule;
   let testDbService: TestDatabaseService;
 
-  const serviceWith = (env: Record<string, string | undefined>) =>
-    new ConsultationV2Service(testDbService, { get: (key: string) => env[key] } as unknown as ConfigService);
-  const enabled = () => serviceWith({ CONSULTATION_V2_ENABLED: "true" });
+  const fresh = () => new ConsultationV2Service(testDbService);
 
   const insert = (table: string, row: Record<string, unknown>) =>
     testDbService.database.execute(sql`
@@ -66,6 +63,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       nom,
       ouverture: "ouvert",
       nature_objet: "Indéterminé",
+      origines: {},
       _source: "interne-technique",
       ...extra,
     });
@@ -121,41 +119,22 @@ describe("ConsultationV2Service (integration, read-model)", () => {
     await teardownTestModule(testDbService, module);
   }, 30000);
 
-  describe("while CONSULTATION_V2_ENABLED is not true (default)", () => {
-    it.each([{}, { CONSULTATION_V2_ENABLED: "false" }, { CONSULTATION_V2_ENABLED: "1" }])(
-      "answers 503 with an explicit message, whatever the read-model holds: %j",
-      async (env) => {
-        const off = serviceWith(env as Record<string, string>);
-        const calls = [
-          () => off.projets({ limit: 10 }, TURGOT),
-          () => off.projet(ECOLE, TURGOT),
-          () => off.publication(TURGOT),
-          () => off.projetsExport("opendata", { limit: 10 }),
-          () => off.profilExport(TURGOT),
-        ];
-        for (const call of calls) {
-          await expect(call()).rejects.toThrow(/Consultation v2 désactivée.*CONSULTATION_V2_ENABLED/);
-          await expect(call()).rejects.toBeInstanceOf(ServiceUnavailableException);
-        }
-      },
-    );
-  });
-
   describe("where the ETL has not built the read-model", () => {
     it("answers 503 instead of failing on a missing relation", async () => {
-      const fresh = enabled();
-      await expect(fresh.projets({ limit: 10 }, TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
-      await expect(fresh.projet(ECOLE, TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
-      await expect(fresh.publication(TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
-      await expect(fresh.projetsExport("opendata", { limit: 10 })).rejects.toBeInstanceOf(ServiceUnavailableException);
+      const service = fresh();
+      await expect(service.projets({ limit: 10 }, TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
+      await expect(service.projet(ECOLE, TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
+      await expect(service.publication(TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
+      await expect(service.projetsExport("opendata", { limit: 10 })).rejects.toBeInstanceOf(
+        ServiceUnavailableException,
+      );
     });
 
     it("also answers 503 when the schema exists but a table is missing", async () => {
       const db = testDbService.database;
       await db.execute(sql`CREATE SCHEMA read_model`);
       try {
-        const fresh = enabled();
-        await expect(fresh.projets({ limit: 10 }, TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
+        await expect(fresh().projets({ limit: 10 }, TURGOT)).rejects.toBeInstanceOf(ServiceUnavailableException);
       } finally {
         await db.execute(sql`DROP SCHEMA read_model CASCADE`);
       }
@@ -183,12 +162,13 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         budget_previsionnel_ht: 200000,
         date_debut_prevue: "2026-03-01",
         porteur_siret: "21750001600019",
-        porteur_siren: "21750", // malformed: the projection and the filter both fall back to the SIRET
+        porteur_siren: PARIS_SIREN,
         porteur_type_acteur: "Commune",
         collectivite_responsable_siren: PARIS_SIREN,
         implantation: ["COM-75056"],
         territoire_concerne: ["75056"],
-        priorisation: "Haute",
+        budget_base: "Coût du projet",
+        origines: { phase: { provenance: "dgcl", origine: "Publié" } },
       });
       await projet(STATION, "Station d'épuration", {
         ouverture: "public_sans_licence",
@@ -217,7 +197,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       await projet(TET, "Fiche TeT", { implantation: ["COM-75056"] });
       await projet(MIXTE, "Projet aux lignes mêlées", {
         porteur_siret: "21750001600019",
-        porteur_siren: "", // empty: same fallback
+        porteur_siren: PARIS_SIREN,
         collectivite_responsable_siren: PARIS_SIREN,
         implantation: ["COM-75056"],
       });
@@ -242,6 +222,9 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         annee_programmation: 2022,
         motif_cloture: "Inéligible",
         rang_priorite: 2,
+        assiette_eligible_ht: 100000,
+        taux_aide: 0.8,
+        reference_decision: "ARR-2026-1",
       });
       await financement(ECOLE_FV, ECOLE, {
         financeur: "État (ministère de la Transition écologique)",
@@ -360,7 +343,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       // other suites empty `services`: re-apply the migration rather than rely on the run order
       await db.execute(sql.raw(GRANT_TURGOT));
 
-      service = enabled();
+      service = fresh();
     });
 
     describe("pagination", () => {
@@ -501,14 +484,6 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(ids((await lire({ collectiviteResponsableSiren: PARIS_SIREN })).data)).toEqual([ECOLE, MIXTE]);
         expect(ids((await lire({ collectiviteResponsableSiren: LYON_SIREN })).data)).toEqual([STATION]);
         expect(ids((await lire({ porteurSiren: "123456789" })).data)).toEqual([]);
-      });
-
-      it("porteurSiren searches what the projection serves when porteur_siren is malformed or empty", async () => {
-        expect(ids((await lire({ porteurSiren: PARIS_SIREN })).data)).toEqual([ECOLE, MIXTE]);
-        expect(ids((await lire({ porteurSiren: "21750" }, TURGOT)).data)).toEqual([]);
-        const tous = (await lire({}, TURGOT)).data;
-        expect(tous.find((p) => p.id === ECOLE)?.porteurSiren).toBe(PARIS_SIREN);
-        expect(tous.find((p) => p.id === MIXTE)?.porteurSiren).toBe(PARIS_SIREN);
       });
 
       it("porteurSiren finds a project whose source publishes only the SIREN", async () => {
@@ -665,21 +640,29 @@ describe("ConsultationV2Service (integration, read-model)", () => {
       });
     });
 
-    describe("access by field (levels P, E)", () => {
-      it("masks the level E fields from a caller who is not a State service", async () => {
+    describe("access by field (State services only)", () => {
+      it("masks the fields reserved to the State from a caller who is not a State service", async () => {
         const ecole = (await lire({})).data.find((p) => p.id === ECOLE)!;
-        expect(ecole).not.toHaveProperty("priorisation");
+        expect(ecole).not.toHaveProperty("budgetBase");
+        expect(ecole.origines).toEqual({ phase: { provenance: "dgcl", origine: "Publié" } });
         for (const f of ecole.financements) {
-          expect(f).not.toHaveProperty("motifCloture");
-          expect(f).not.toHaveProperty("rangPriorite");
+          for (const champ of ["motifCloture", "rangPriorite", "assietteEligibleHT", "tauxAide", "referenceDecision"]) {
+            expect(f).not.toHaveProperty(champ);
+          }
         }
         expect(ecole.financements[0].montantAttribue).toBe(80000);
       });
 
-      it("serves the level E fields to a holder of interne_etat", async () => {
+      it("serves them to a holder of interne_etat", async () => {
         const ecole = (await lire({}, TURGOT)).data.find((p) => p.id === ECOLE)!;
-        expect(ecole.priorisation).toBe("Haute");
-        expect(ecole.financements[0]).toMatchObject({ motifCloture: "Inéligible", rangPriorite: 2 });
+        expect(ecole.budgetBase).toBe("Coût du projet");
+        expect(ecole.financements[0]).toMatchObject({
+          motifCloture: "Inéligible",
+          rangPriorite: 2,
+          assietteEligibleHT: 100000,
+          tauxAide: 0.8,
+          referenceDecision: "ARR-2026-1",
+        });
       });
     });
 
@@ -723,7 +706,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         const lignes = all.flatMap((p) => [p, ...p.financements, ...p.classifications, ...p.provenances]);
         expect(lignes.length).toBeGreaterThan(OPENDATA.length);
         for (const ligne of lignes) expect(ligne.ouverture).toBe("ouvert");
-        expect(all.find((p) => p.id === ECOLE)).not.toHaveProperty("priorisation");
+        expect(all.find((p) => p.id === ECOLE)).not.toHaveProperty("budgetBase");
       });
 
       it("interne_etat serves exactly what the API serves a holder of the scope", async () => {
