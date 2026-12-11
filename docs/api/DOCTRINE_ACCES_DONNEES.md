@@ -149,16 +149,13 @@ même garde, mêmes profils, mêmes verrous que ci-dessus, appliqués à chaque 
 2. **Champ** (niveau du schéma, §3 et §7.1) : le niveau É (`priorisation`, `motifCloture*`,
    `rangPriorite`) n'est servi qu'aux porteurs de `interne_etat` ; les colonnes que l'API ne liste
    pas (`_source`, colonnes ajoutées par l'ETL) ne sortent jamais.
-3. **Personnes physiques** (§7.3, catégorie juridique `1000`) : ni `porteurSiret`, `porteurSiren`,
-   `porteurRna`, ni identifiants du bénéficiaire, ni adresse ni coordonnées ; la commune reste. Le
-   read-model ne porte pas la diffusibilité SIRENE : le SIRET n'est donc jamais servi pour elles.
-   Le filtre `porteurSiren` ne les trouve pas non plus. **Cette protection dépend de la catégorie
-   juridique publiée par l'ETL** (`porteur_categorie_juridique`, `beneficiaire_categorie_juridique`) :
-   tant qu'elle est vide, l'API ne masque rien (l'ETL masque de son côté ces champs pour la catégorie
-   1000, avec des contrôles de contrat). **La V2 ne doit pas être activée tant que le read-model ne
-   publie pas cette catégorie** : elle est désactivée par défaut (`CONSULTATION_V2_ENABLED=false`,
-   toutes les routes `/consultation/v2/*` répondent 503, l'export ne fait rien) et ne s'active qu'une
-   fois la catégorie publiée par l'ETL.
+3. **Personnes physiques** (§7.3 ; catégorie juridique de niveau 1 ou 2, ou personne repérée par
+   l'ETL dans la source ; décision du 10/12) : **anonymisées par l'ETL, pas par l'API**. Le read-model
+   les publie en ligne anonyme (libellé « Aide à une personne physique », ni description, ni SIRET,
+   SIREN, adresse, point, commune ni zonage : le département seulement), et son contrat refuse la
+   publication sinon (`docs/rules.md` de l'ETL, R4 et R5). La V2 sert le read-model tel quel. Elle
+   est désactivée par défaut (`CONSULTATION_V2_ENABLED=false` : toutes les routes
+   `/consultation/v2/*` répondent 503, l'export ne fait rien).
 4. **Liens** : `liensProjetsPlans` et `liensProjetsFiches` ne contiennent que les liens dont le plan
    ou la fiche visé est lui-même servable à l'appelant (ouverture visible, aucune provenance
    restreinte).

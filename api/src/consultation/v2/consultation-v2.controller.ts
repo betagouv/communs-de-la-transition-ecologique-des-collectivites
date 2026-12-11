@@ -83,10 +83,9 @@ const REGIME =
   "liées imbriquées (financements, provenances, classifications, localisations, participations, liens aux plans et " +
   "fiches d'action). Deux verrous se combinent, fail-closed : la ligne (`ouverture` : `ouvert` et `public_sans_licence` " +
   "pour tous, `interne` pour les services de l'État habilités ; `bloque`, null et toute valeur inconnue ne sont servis à " +
-  "personne) et le champ (niveau É du schéma réservé aux services de l'État ; personnes physiques §7.3 : ni identifiants " +
-  "du porteur ou du bénéficiaire, ni adresse ni coordonnées, pour la catégorie juridique 1000 ; cette protection dépend de " +
-  "`porteurCategorieJuridique` tel que publié par l'ETL et ne s'applique pas tant qu'il est vide : la V2 ne doit pas être " +
-  "activée tant que le read-model ne le publie pas). Une ligne tracée dans une source restreinte pour l'appelant " +
+  "personne) et le champ (niveau É du schéma réservé aux services de l'État). Les personnes physiques (§7.3) sont " +
+  "anonymisées par l'ETL avant publication : ligne au libellé neutre, sans identifiant, adresse, coordonnées ni commune. " +
+  "Une ligne tracée dans une source restreinte pour l'appelant " +
   "est exclue. Le champ `ouverture` dit ce qui peut être republié.";
 
 @ApiBearerAuth()
