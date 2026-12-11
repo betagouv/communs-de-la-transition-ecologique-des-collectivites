@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException, ServiceUnavailableException } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { DatabaseService } from "@database/database.service";
 import { services } from "@database/schema";
-import { ConsultationV2Connection, isUnreachable } from "./consultation-v2.connection";
 import {
   CONSOLIDATED_INTERNAL_SCOPE,
   CONSOLIDATED_RESTRICTED_SOURCES,
@@ -126,20 +127,22 @@ const groupBy = (rows: ChildRow[]): Map<string, ReadModelRow[]> => {
 @Injectable()
 export class ConsultationV2Service {
   private readModelDisponible = false;
+  // `CONSULTATION_V2_ENABLED` (false by default) switches the whole v2 on.
+  private readonly enabled: boolean;
 
-  constructor(private readonly connection: ConsultationV2Connection) {}
+  // The ETL writes the read-model in the API's database, in its own `read_model` schema.
+  constructor(
+    private readonly dbService: DatabaseService,
+    config: ConfigService,
+  ) {
+    this.enabled = config.get<string>("CONSULTATION_V2_ENABLED") === "true";
+  }
 
-  // read-model reads: the ETL's database when configured, the API's otherwise
   private async query<T = Record<string, unknown>>(q: SQL): Promise<T[]> {
     try {
-      const result = await this.connection.readModel.execute(q);
+      const result = await this.dbService.database.execute(q);
       return result.rows as T[];
     } catch (error) {
-      // an unreachable or too slow read-model is a 503, with nothing of the connection in the message
-      if (isUnreachable(error)) {
-        console.error("Read-model unreachable:", (error as { code?: string }).code ?? "no code");
-        throw new ServiceUnavailableException("Read-model injoignable ou trop lent, réessayer");
-      }
       // the ETL republishes by schema swap: a table or column that disappeared is "unavailable", and is rechecked
       if (isUndefinedRelation(error)) {
         this.readModelDisponible = false;
@@ -403,8 +406,7 @@ export class ConsultationV2Service {
     }
     if (filters.departement) return [`COM-${filters.departement}`, `DEP-${filters.departement}`];
     if (filters.region) {
-      // the referential is the API's: resolved there, not in the read-model's database
-      const { rows: departements } = await this.connection.api.execute<{ code: string }>(
+      const { rows: departements } = await this.dbService.database.execute<{ code: string }>(
         sql`SELECT code FROM api_referentiel.departements WHERE code_region = ${filters.region}`,
       );
       return [`REG-${filters.region}`, ...departements.flatMap(({ code }) => [`COM-${code}`, `DEP-${code}`])];
@@ -428,7 +430,7 @@ export class ConsultationV2Service {
   // Data scopes of the caller, matched by name (services.name = serviceType of the API key
   // guard, as in the v1). No row, no scope: fail-closed.
   private async serviceScopes(serviceType: string): Promise<string[]> {
-    const [row] = await this.connection.api
+    const [row] = await this.dbService.database
       .select({ dataScopes: services.dataScopes })
       .from(services)
       .where(eq(services.name, serviceType))
@@ -438,7 +440,7 @@ export class ConsultationV2Service {
 
   // 503 rather than a raw 500 where the ETL has not published the read-model (prod, staging, fresh databases).
   private assertActive(): void {
-    if (!this.connection.enabled) {
+    if (!this.enabled) {
       throw new ServiceUnavailableException(
         "Consultation v2 désactivée dans cet environnement (CONSULTATION_V2_ENABLED)",
       );
