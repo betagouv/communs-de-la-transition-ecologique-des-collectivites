@@ -62,10 +62,12 @@ export class FinancementV2Dto {
   programme!: string | null;
   @str()
   aideId!: string | null;
-  @str("SIRET du bénéficiaire. Jamais servi pour une personne physique ni pour un porteur de nature inconnue.")
+  @str(
+    "SIRET du bénéficiaire. Jamais servi quand le bénéficiaire est une personne physique ou de nature inconnue (§5.4).",
+  )
   beneficiaireSiret!: string | null;
   @str(
-    "SIREN du bénéficiaire, clé de rattachement d'un financement sans projet. Jamais servi pour une personne physique ni pour un porteur de nature inconnue.",
+    "SIREN du bénéficiaire, clé de rattachement d'un financement sans projet. Jamais servi quand le bénéficiaire est une personne physique ou de nature inconnue (§5.4).",
   )
   beneficiaireSiren!: string | null;
   @str()
