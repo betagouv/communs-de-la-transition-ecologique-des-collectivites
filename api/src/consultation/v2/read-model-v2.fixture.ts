@@ -33,6 +33,7 @@ export const READ_MODEL_DDL = [
         porteur_rna text,
         porteur_categorie_juridique text,
         porteur_type_acteur text,
+        porteur_protection text,
         maitre_ouvrage_delegue_siret text,
         collectivite_responsable_siren text,
         implantation text[],
