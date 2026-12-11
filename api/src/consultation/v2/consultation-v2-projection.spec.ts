@@ -114,6 +114,9 @@ describe("the Swagger contract", () => {
   // The DTOs document what serialiser serves: the same fields, nested resources aside.
   const proprietes = (dto: object): string[] =>
     ((Reflect.getMetadata(DECORATORS.API_MODEL_PROPERTIES_ARRAY, dto) as string[]) ?? []).map((p) => p.slice(1));
+  const description = (dto: object, propriete: string): string =>
+    (Reflect.getMetadata(DECORATORS.API_MODEL_PROPERTIES, dto, propriete) as { description?: string })?.description ??
+    "";
   const IMBRIQUEES = [
     "financements",
     "provenances",
@@ -139,6 +142,11 @@ describe("the Swagger contract", () => {
         .filter((p) => !IMBRIQUEES.includes(p))
         .sort(),
     ).toEqual(servis);
+    // and the Swagger says which ones are reserved to State services
+    for (const [colonne, niveau] of Object.entries(PROFIL_DIFFUSION[table])) {
+      const reserve = description(dto, camel(colonne)).includes("Réservé aux services de l'État");
+      expect([camel(colonne), reserve]).toEqual([camel(colonne), niveau === "etat"]);
+    }
   });
 });
 

@@ -109,7 +109,7 @@ export class FinancementV2Dto {
 }
 
 export class ClassificationV2Dto {
-  @ApiProperty({ description: "`Thématique`, `Site`, `Intervention`, `Levier SGPE`, `Compétence M57`, `Zonage`…" })
+  @ApiProperty({ description: "`Thématique`, `Site`, `Intervention`, `Levier SGPE`, `Compétence M57`…" })
   nomenclature!: string;
   @ApiProperty()
   code!: string;
