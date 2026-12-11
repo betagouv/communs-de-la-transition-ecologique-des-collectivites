@@ -152,7 +152,8 @@ même garde, mêmes profils, mêmes verrous que ci-dessus, appliqués à chaque 
    l'État (décision du 11/12) : le module Instruction de la spécification v1 B (assiette éligible,
    taux, rang de priorité, motif de clôture et sa confiance) et les champs du modèle interne que
    l'ETL garde (payeur, état de l'engagement, références de décision et autres, maître d'ouvrage
-   délégué, base du budget). Une colonne que la liste ne nomme pas (`_source`, colonne ajoutée
+   délégué, base du budget). Ils sont servis en bloc, dans une propriété `instruction` du projet et
+   de l'aide, absente (jamais `null`) pour les autres appelants. Une colonne que la liste ne nomme pas (`_source`, colonne ajoutée
    par l'ETL) ne sort jamais.
 3. **Personnes physiques** (§7.3 ; catégorie juridique de niveau 1 ou 2, ou personne repérée par
    l'ETL dans la source ; décision du 10/12) : **anonymisées par l'ETL, pas par l'API**. Le read-model

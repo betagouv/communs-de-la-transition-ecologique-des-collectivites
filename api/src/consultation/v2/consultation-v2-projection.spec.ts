@@ -5,6 +5,7 @@ import {
   camel,
   decodeCursorV2,
   encodeCursorV2,
+  Niveau,
   PROFIL_DIFFUSION,
   serialiser,
   TableDiffusee,
@@ -12,6 +13,8 @@ import {
 import {
   ClassificationV2Dto,
   FinancementV2Dto,
+  InstructionFinancementV2Dto,
+  InstructionProjetV2Dto,
   LienProjetFicheV2Dto,
   LienProjetPlanV2Dto,
   LocalisationV2Dto,
@@ -63,7 +66,7 @@ describe("serialiser", () => {
     expect(serialiser<ProjetV2Dto>("projets_operationnels", PROJET, OPEN)).not.toHaveProperty("dateDebutPrevue");
   });
 
-  it("serves the fields reserved to State services to holders of interne_etat only", () => {
+  it("serves the fields reserved to State services in an `instruction` block, to holders of interne_etat only", () => {
     const fin = {
       id: ID,
       montant_attribue: 80000,
@@ -74,16 +77,31 @@ describe("serialiser", () => {
       motif_cloture: "Inéligible",
       ouverture: "ouvert",
     };
-    const etat = ["assietteEligibleHT", "tauxAide", "payeur", "referenceDecision", "motifCloture"];
     const interne = serialiser<FinancementV2Dto>("financements", fin, INTERNE);
     const ouvert = serialiser<FinancementV2Dto>("financements", fin, OPEN);
-    for (const champ of etat) {
-      expect(interne).toHaveProperty(champ);
-      expect(ouvert).not.toHaveProperty(champ);
+    expect(interne.instruction).toEqual({
+      assietteEligibleHT: 100000,
+      tauxAide: 0.8,
+      payeur: "Agence de services et de paiement",
+      referenceDecision: "ARR-1",
+      motifCloture: "Inéligible",
+    });
+    for (const champ of ["assietteEligibleHT", "tauxAide", "payeur", "referenceDecision", "motifCloture"]) {
+      expect(interne).not.toHaveProperty(champ);
     }
+    expect(ouvert).not.toHaveProperty("instruction");
     expect(ouvert.montantAttribue).toBe(80000);
+    expect(serialiser<ProjetV2Dto>("projets_operationnels", PROJET, OPEN)).not.toHaveProperty("instruction");
     expect(serialiser<ProjetV2Dto>("projets_operationnels", PROJET, OPEN)).not.toHaveProperty("budgetBase");
-    expect(serialiser<ProjetV2Dto>("projets_operationnels", PROJET, INTERNE).budgetBase).toBe("Coût du projet");
+    expect(serialiser<ProjetV2Dto>("projets_operationnels", PROJET, INTERNE)).not.toHaveProperty("budgetBase");
+    expect(serialiser<ProjetV2Dto>("projets_operationnels", PROJET, INTERNE).instruction?.budgetBase).toBe(
+      "Coût du projet",
+    );
+  });
+
+  it("serves an empty instruction value as null", () => {
+    const fin = { id: ID, taux_aide: null, ouverture: "ouvert" };
+    expect(serialiser<FinancementV2Dto>("financements", fin, INTERNE).instruction).toEqual({ tauxAide: null });
   });
 
   it("reserves to the State the Instruction module and the internal model of schema v1 B", () => {
@@ -126,26 +144,36 @@ describe("the Swagger contract", () => {
     "liensProjetsPlans",
     "liensProjetsFiches",
   ];
-  it.each<[TableDiffusee, object]>([
-    ["projets_operationnels", ProjetV2Dto.prototype],
-    ["financements", FinancementV2Dto.prototype],
-    ["provenances", ProvenanceV2Dto.prototype],
-    ["classifications", ClassificationV2Dto.prototype],
-    ["localisations", LocalisationV2Dto.prototype],
-    ["participations", ParticipationV2Dto.prototype],
-    ["liens_projets_plans", LienProjetPlanV2Dto.prototype],
-    ["liens_projets_fiches", LienProjetFicheV2Dto.prototype],
-  ])("%s: the DTO lists exactly the columns of the profile", (table, dto) => {
-    const servis = Object.keys(PROFIL_DIFFUSION[table]).map(camel).sort();
+  const colonnes = (table: TableDiffusee, niveau: Niveau): string[] =>
+    Object.entries(PROFIL_DIFFUSION[table])
+      .filter(([, n]) => n === niveau)
+      .map(([colonne]) => camel(colonne));
+  it.each<[TableDiffusee, object, object | null]>([
+    ["projets_operationnels", ProjetV2Dto.prototype, InstructionProjetV2Dto.prototype],
+    ["financements", FinancementV2Dto.prototype, InstructionFinancementV2Dto.prototype],
+    ["provenances", ProvenanceV2Dto.prototype, null],
+    ["classifications", ClassificationV2Dto.prototype, null],
+    ["localisations", LocalisationV2Dto.prototype, null],
+    ["participations", ParticipationV2Dto.prototype, null],
+    ["liens_projets_plans", LienProjetPlanV2Dto.prototype, null],
+    ["liens_projets_fiches", LienProjetFicheV2Dto.prototype, null],
+  ])("%s: the DTOs list exactly the columns of the profile", (table, dto, instruction) => {
+    const tous = colonnes(table, "tous");
     expect(
       proprietes(dto)
         .filter((p) => !IMBRIQUEES.includes(p))
         .sort(),
-    ).toEqual(servis);
-    // and the Swagger says which ones are reserved to State services
-    for (const [colonne, niveau] of Object.entries(PROFIL_DIFFUSION[table])) {
-      const reserve = description(dto, camel(colonne)).includes("Réservé aux services de l'État");
-      expect([camel(colonne), reserve]).toEqual([camel(colonne), niveau === "etat"]);
+    ).toEqual((instruction ? [...tous, "instruction"] : tous).sort());
+    // the `etat` columns live in the instruction block, the only property that says it is reserved
+    expect(instruction ? proprietes(instruction).sort() : []).toEqual(colonnes(table, "etat").sort());
+    for (const propriete of proprietes(dto)) {
+      expect([propriete, description(dto, propriete).includes("Réservé aux services de l'État")]).toEqual([
+        propriete,
+        propriete === "instruction",
+      ]);
+    }
+    for (const propriete of instruction ? proprietes(instruction) : []) {
+      expect(description(instruction!, propriete)).not.toContain("Réservé aux services de l'État");
     }
   });
 });

@@ -641,11 +641,13 @@ describe("ConsultationV2Service (integration, read-model)", () => {
     });
 
     describe("access by field (State services only)", () => {
-      it("masks the fields reserved to the State from a caller who is not a State service", async () => {
+      it("hides the instruction block from a caller who is not a State service", async () => {
         const ecole = (await lire({})).data.find((p) => p.id === ECOLE)!;
+        expect(ecole).not.toHaveProperty("instruction");
         expect(ecole).not.toHaveProperty("budgetBase");
         expect(ecole.origines).toEqual({ phase: { provenance: "dgcl", origine: "Publié" } });
         for (const f of ecole.financements) {
+          expect(f).not.toHaveProperty("instruction");
           for (const champ of ["motifCloture", "rangPriorite", "assietteEligibleHT", "tauxAide", "referenceDecision"]) {
             expect(f).not.toHaveProperty(champ);
           }
@@ -653,10 +655,12 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(ecole.financements[0].montantAttribue).toBe(80000);
       });
 
-      it("serves them to a holder of interne_etat", async () => {
+      it("serves the instruction block to a holder of interne_etat", async () => {
         const ecole = (await lire({}, TURGOT)).data.find((p) => p.id === ECOLE)!;
-        expect(ecole.budgetBase).toBe("Coût du projet");
-        expect(ecole.financements[0]).toMatchObject({
+        expect(ecole).not.toHaveProperty("budgetBase");
+        expect(ecole.instruction?.budgetBase).toBe("Coût du projet");
+        expect(ecole.financements[0]).not.toHaveProperty("motifCloture");
+        expect(ecole.financements[0].instruction).toMatchObject({
           motifCloture: "Inéligible",
           rangPriorite: 2,
           assietteEligibleHT: 100000,
@@ -706,7 +710,7 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         const lignes = all.flatMap((p) => [p, ...p.financements, ...p.classifications, ...p.provenances]);
         expect(lignes.length).toBeGreaterThan(OPENDATA.length);
         for (const ligne of lignes) expect(ligne.ouverture).toBe("ouvert");
-        expect(all.find((p) => p.id === ECOLE)).not.toHaveProperty("budgetBase");
+        expect(all.find((p) => p.id === ECOLE)).not.toHaveProperty("instruction");
       });
 
       it("interne_etat serves exactly what the API serves a holder of the scope", async () => {
