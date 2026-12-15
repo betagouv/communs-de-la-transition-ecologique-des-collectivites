@@ -47,10 +47,10 @@ export const READ_MODEL_DDL = [
         projet_operationnel_id uuid,
         adresse text,
         ban_id text,
-        rnb_id text,
-        uai text,
         latitude double precision,
         longitude double precision,
+        rnb_id text,
+        uai text,
         origine text,
         ouverture text
       )`,
