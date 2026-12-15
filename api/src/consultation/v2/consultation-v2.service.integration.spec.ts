@@ -463,12 +463,19 @@ describe("ConsultationV2Service (integration, read-model)", () => {
         expect(tous.find((p) => p.id === ECOLE)!.porteurProtection).toBeNull();
       });
 
-      it("serves neither beneficiaireRna, beneficiaireCategorieJuridique nor dispositifCode", () => {
+      it("serves neither beneficiaireRna nor beneficiaireCategorieJuridique", () => {
         for (const f of ecole.financements) {
-          for (const champ of ["beneficiaireRna", "beneficiaireCategorieJuridique", "dispositifCode"]) {
+          for (const champ of ["beneficiaireRna", "beneficiaireCategorieJuridique"]) {
             expect(f).not.toHaveProperty(champ);
           }
         }
+      });
+
+      it("serves dispositifCode for a financing that has one, null otherwise", () => {
+        const detr = ecole.financements.find((f) => f.id === ECOLE_DETR)!;
+        const fv = ecole.financements.find((f) => f.id === ECOLE_FV)!;
+        expect(detr.dispositifCode).toBe("DETR-1");
+        expect(fv.dispositifCode).toBeNull();
       });
 
       it("serves implantation as published, a department only", async () => {

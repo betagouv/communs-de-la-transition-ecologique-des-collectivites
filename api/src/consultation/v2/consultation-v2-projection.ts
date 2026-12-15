@@ -66,6 +66,7 @@ export const PROFIL_DIFFUSION = {
     beneficiaire_siret: "tous",
     beneficiaire_siren: "tous",
     dispositif: "tous",
+    dispositif_code: "tous",
     forme_aide: "tous",
     finalite: "tous",
     statut: "tous",
