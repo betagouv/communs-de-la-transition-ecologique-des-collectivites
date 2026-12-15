@@ -159,6 +159,9 @@ même garde, mêmes profils, mêmes verrous que ci-dessus, appliqués à chaque 
    (`provenance`, `idSource`) et son `apport` ; `origines` ne nomme que les champs servis à l'appelant
    (la clé d'un champ réservé à l'État n'apparaît pas pour un autre, celle d'un champ que la V2 ne sert
    pas n'apparaît jamais) ; les blocs liés s'appellent `labels`, `plans` et `fiches`.
+   Le financement sert `dispositifCode` (code que la source donne à son dispositif : ligne de programme
+   d'une agence de l'eau, code d'intervention de la PAC, code CCI d'un programme Kohesio, code ADEME ;
+   décision du 15/12), diffusé comme `dispositif` (`tous`).
 3. **Personnes physiques** (§7.3 ; catégorie juridique de niveau 1 ou 2, ou personne repérée par
    l'ETL dans la source ; décision du 10/12) : **anonymisées par l'ETL, pas par l'API**. Le read-model
    les publie en ligne anonyme (libellé « Aide à une personne physique », ni description, ni SIRET,

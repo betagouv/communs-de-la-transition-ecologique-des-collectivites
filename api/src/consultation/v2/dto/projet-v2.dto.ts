@@ -72,6 +72,10 @@ export class FinancementV2Dto {
   beneficiaireSiren!: string | null;
   @str()
   dispositif!: string | null;
+  @str(
+    "Code que la source donne au dispositif (par exemple la ligne de programme d'une agence de l'eau comme `112` ou `2.31`, un code d'intervention de la PAC comme `VI.15`, le code CCI d'un programme Kohesio comme `2014FR16M2OP`, le code d'un dispositif de l'ADEME). Donnée de la source, non calculée.",
+  )
+  dispositifCode!: string | null;
   @str()
   formeAide!: string | null;
   @str()

@@ -110,7 +110,7 @@ describe("serialiser", () => {
       beneficiaireSiren: "217500016",
     });
     const fin = { id: ID, beneficiaire_rna: "W1", beneficiaire_categorie_juridique: "7210", dispositif_code: "D1" };
-    expect(serialiser<FinancementV2Dto>("financements", fin, OPEN)).toEqual({ id: ID });
+    expect(serialiser<FinancementV2Dto>("financements", fin, OPEN)).toEqual({ id: ID, dispositifCode: "D1" });
     const protege = { ...PROJET, porteur_protection: "Nature inconnue" };
     expect(serialiser<ProjetV2Dto>("projets_operationnels", protege, OPEN).porteurProtection).toBe("Nature inconnue");
     const point = { adresse: "1 rue", rnb_id: "RNB-1", uai: "0750001A", commune_insee: "75056", ouverture: "ouvert" };
