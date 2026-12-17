@@ -33,10 +33,12 @@ export const bacASableRouter = (staticPath: string): Router => {
     next();
   });
   router.get("/", (req: Request, res: Response, next: NextFunction) => {
-    const [pathname, query] = req.originalUrl.split("?");
+    const i = req.originalUrl.indexOf("?");
+    const pathname = i < 0 ? req.originalUrl : req.originalUrl.slice(0, i);
+    const query = i < 0 ? "" : req.originalUrl.slice(i); // the whole query string, from its first "?"
     if (!pathname.endsWith("/")) {
       // To the fixed path, never to a path taken from the request.
-      res.redirect(301, `${BAC_A_SABLE_PATH}/${query ? `?${query}` : ""}`);
+      res.redirect(301, `${BAC_A_SABLE_PATH}/${query}`);
       return;
     }
     next();

@@ -18,7 +18,7 @@ export function setupConsultationDoc(app: INestApplication) {
     .addTag(
       "Consultation v2",
       "Read-model de l'ETL au schéma commun v1, ressources liées imbriquées. " +
-        "Pour l'essayer avec votre clé, sans rien installer : [bac à sable de la consultation](/consultation/bac-a-sable/).",
+        "Pour l'essayer avec votre clé, sans rien installer : [bac à sable de la consultation](https://api.collectivites.beta.gouv.fr/consultation/bac-a-sable/).",
     )
     .build();
 
