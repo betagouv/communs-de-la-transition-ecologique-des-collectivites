@@ -11,3 +11,6 @@ scripts/classify-vivier/
 scripts/classify-dgcl-by-epci/
 scripts/cluster-perimetre/
 scripts/import-dgcl-dotations/
+
+# Published copy of the sandbox (betagouv/api-projets-collectivites-bac-a-sable), served as is.
+public/bac-a-sable/
