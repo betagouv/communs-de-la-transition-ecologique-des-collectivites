@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="fr" data-fr-scheme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://data.geopf.fr; font-src 'self'; connect-src https://api.collectivites.beta.gouv.fr https://staging.api.collectivites.beta.gouv.fr https://geo.api.gouv.fr https://recherche-entreprises.api.gouv.fr; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Bac à sable de la consultation v2 de l'API Projets Collectivités, pour les services qui disposent d'une clé d'API.">
+  <title>Bac à sable · API Projets Collectivités</title>
+  <link rel="icon" href="vendor/dsfr/favicon/favicon.svg" type="image/svg+xml">
+  <link rel="shortcut icon" href="vendor/dsfr/favicon/favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="vendor/dsfr/dsfr.min.css">
+  <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="assets/app.css">
+  <script src="assets/theme.js"></script>
+</head>
+<body>
+  <div class="fr-skiplinks">
+    <nav class="fr-container" role="navigation" aria-label="Accès rapide">
+      <ul class="fr-skiplinks__list">
+        <li><a class="fr-link" href="#contenu">Contenu</a></li>
+        <li><a class="fr-link" href="#requete">Requête</a></li>
+      </ul>
+    </nav>
+  </div>
+
+  <header role="banner" class="fr-header">
+    <div class="fr-header__body">
+      <div class="fr-container fr-container--fluid">
+        <div class="fr-header__body-row">
+          <div class="fr-header__brand">
+            <div class="fr-header__brand-top">
+              <div class="fr-header__logo"><p class="fr-logo">République<br>Française</p></div>
+            </div>
+            <div class="fr-header__service">
+              <p class="fr-header__service-title">API Projets Collectivités</p>
+              <p class="fr-header__service-tagline">Bac à sable de la consultation v2</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Key bar: the form while no key is set, then the environment, the masked key and the publication. -->
+  <section class="keybar" aria-label="Clé d'API">
+    <form id="key-form" class="key-form" autocomplete="off">
+      <div class="fr-input-group key-input">
+        <label class="fr-label" for="key">Clé d'API
+          <span class="fr-hint-text">Elle reste dans ce navigateur et n'est envoyée qu'à l'API, dans l'en-tête Authorization.</span>
+        </label>
+        <input class="fr-input" id="key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" required>
+      </div>
+      <div class="fr-select-group key-env">
+        <label class="fr-label" for="env">Environnement
+          <span class="fr-hint-text">Déduit du préfixe de la clé.</span>
+        </label>
+        <select class="fr-select" id="env"></select>
+      </div>
+      <div class="key-actions">
+        <div class="fr-checkbox-group fr-checkbox-group--sm">
+          <input type="checkbox" id="remember">
+          <label class="fr-label" for="remember">Garder la clé dans cet onglet</label>
+        </div>
+        <button class="fr-btn" type="submit" id="key-submit">Utiliser cette clé</button>
+      </div>
+      <p class="key-error fr-error-text hidden" id="key-error" role="alert"></p>
+    </form>
+
+    <div id="key-status" class="key-status hidden">
+      <p class="key-status__main">
+        <span class="fr-badge fr-badge--sm fr-badge--info fr-badge--no-icon" id="env-badge"></span>
+        <span class="mono" id="key-masked"></span>
+      </p>
+      <p class="key-status__pub" id="pub" aria-live="polite"></p>
+      <div class="key-status__actions">
+        <a class="fr-link fr-link--sm" id="doc-link" href="#" target="_blank" rel="noopener noreferrer">Documentation de l'API</a>
+        <button class="fr-btn fr-btn--sm fr-btn--tertiary" type="button" id="forget">Oublier la clé</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="shell">
+    <aside class="rail" id="requete" aria-label="Requête">
+      <form class="builder" id="builder" autocomplete="off">
+        <h2 class="rail-title">Requête</h2>
+
+        <div class="fr-input-group search-wrap">
+          <label class="fr-label" for="f-search">Chercher une collectivité par son nom
+            <span class="fr-hint-text">Remplit le SIREN et lance la requête.</span>
+          </label>
+          <input class="fr-input" id="f-search" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggest">
+          <ul class="suggest hidden" id="suggest" role="listbox" aria-label="Collectivités trouvées"></ul>
+          <p class="fr-sr-only" id="suggest-status" aria-live="polite"></p>
+        </div>
+        <fieldset class="fr-fieldset compact" id="siren-target">
+          <legend class="fr-fieldset__legend--regular fr-fieldset__legend">Le SIREN trouvé désigne</legend>
+          <div class="fr-fieldset__element fr-fieldset__element--inline">
+            <div class="fr-radio-group fr-radio-group--sm">
+              <input type="radio" id="t-porteur" name="sirenTarget" value="porteurSiren" checked>
+              <label class="fr-label" for="t-porteur">le porteur</label>
+            </div>
+          </div>
+          <div class="fr-fieldset__element fr-fieldset__element--inline">
+            <div class="fr-radio-group fr-radio-group--sm">
+              <input type="radio" id="t-resp" name="sirenTarget" value="collectiviteResponsableSiren">
+              <label class="fr-label" for="t-resp">la collectivité responsable</label>
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="fr-input-group">
+          <label class="fr-label" for="f-porteurSiren">SIREN du porteur <code>porteurSiren</code></label>
+          <input class="fr-input" id="f-porteurSiren" inputmode="numeric" maxlength="9" pattern="\d{9}">
+        </div>
+        <div class="fr-input-group">
+          <label class="fr-label" for="f-collectiviteResponsableSiren">SIREN de la collectivité responsable <code>collectiviteResponsableSiren</code></label>
+          <input class="fr-input" id="f-collectiviteResponsableSiren" inputmode="numeric" maxlength="9" pattern="\d{9}">
+        </div>
+        <div class="two">
+          <div class="fr-select-group">
+            <label class="fr-label" for="f-departement">Département <code>departement</code></label>
+            <select class="fr-select" id="f-departement"><option value="">Tous</option></select>
+          </div>
+          <div class="fr-select-group">
+            <label class="fr-label" for="f-region">Région <code>region</code></label>
+            <select class="fr-select" id="f-region"><option value="">Toutes</option></select>
+          </div>
+        </div>
+        <p class="fr-hint-text field-note">Lieu d'implantation du projet, jamais le siège du porteur : un projet sans implantation n'est pas trouvé par ces deux filtres.</p>
+        <div class="fr-input-group">
+          <label class="fr-label" for="f-provenance">Source <code>provenance</code>
+            <span class="fr-hint-text">Code de provenance ; ceux des projets déjà reçus sont proposés.</span>
+          </label>
+          <input class="fr-input" id="f-provenance" list="provenances" spellcheck="false">
+          <datalist id="provenances"></datalist>
+        </div>
+        <div class="fr-input-group">
+          <label class="fr-label" for="f-financeur">Financeur, valeur exacte <code>financeur</code></label>
+          <input class="fr-input" id="f-financeur" list="financeurs" spellcheck="false">
+          <datalist id="financeurs"></datalist>
+        </div>
+        <div class="two">
+          <div class="fr-input-group">
+            <label class="fr-label" for="f-annee">Année d'une aide <code>annee</code></label>
+            <input class="fr-input" id="f-annee" inputmode="numeric" maxlength="4" pattern="\d{4}">
+          </div>
+          <div class="fr-select-group">
+            <label class="fr-label" for="f-limit">Par page <code>limit</code></label>
+            <select class="fr-select" id="f-limit"><option>50</option><option selected>200</option><option>500</option><option>1000</option></select>
+          </div>
+        </div>
+        <div class="two">
+          <div class="fr-select-group">
+            <label class="fr-label" for="f-typeActeur">Type de porteur <code>typeActeur</code></label>
+            <select class="fr-select" id="f-typeActeur"><option value="">Tous</option></select>
+          </div>
+          <div class="fr-select-group">
+            <label class="fr-label" for="f-natureObjet">Nature <code>natureObjet</code></label>
+            <select class="fr-select" id="f-natureObjet"><option value="">Toutes</option></select>
+          </div>
+        </div>
+        <ul class="fr-btns-group fr-btns-group--inline-sm fr-btns-group--sm">
+          <li><button class="fr-btn" type="submit" id="run">Lancer la requête</button></li>
+          <li><button class="fr-btn fr-btn--secondary" type="button" id="reset">Effacer</button></li>
+        </ul>
+      </form>
+
+      <section class="http" aria-labelledby="http-title">
+        <h2 class="rail-title" id="http-title">Appel HTTP</h2>
+        <pre class="req" id="req"></pre>
+        <button class="fr-btn fr-btn--sm fr-btn--tertiary" type="button" id="copy-curl">Copier la commande curl</button>
+        <p class="fr-hint-text" id="copy-note">La commande copiée contient <code>$CLE_API</code> à la place de la clé.</p>
+      </section>
+    </aside>
+
+    <main class="stage" id="contenu" tabindex="-1">
+      <h1 class="fr-sr-only">Bac à sable de la consultation v2</h1>
+      <section id="intro" class="intro">
+        <h2 class="fr-h3">Explorer la consultation v2 avec sa propre clé</h2>
+        <p>Cette page appelle l'API Projets Collectivités depuis votre navigateur, avec la clé d'API de votre service. Elle montre ce que cette clé permet de lire : rien n'est stocké côté serveur et la page ne contient aucune donnée.</p>
+        <ol class="intro-steps">
+          <li><b>Collez votre clé</b> en haut de la page. Le préfixe choisit l'environnement (production ou recette).</li>
+          <li><b>Composez une requête</b> : une collectivité par son nom, ou des filtres (source, département, financeur, année).</li>
+          <li><b>Regardez la réponse</b> sur une carte, en fiches, en synthèse ou en JSON, et copiez la commande curl pour la rejouer.</li>
+        </ol>
+        <div class="fr-callout intro-callout">
+          <h2 class="fr-callout__title fr-h6">Ce qui sort du navigateur</h2>
+          <p class="fr-callout__text">La clé n'est envoyée qu'à l'API choisie. Pour l'affichage, la page interroge aussi des services publics, sans la clé : geo.api.gouv.fr (listes et centres des communes), l'API Recherche d'entreprises (noms des porteurs, à partir de leur SIREN) et la Géoplateforme de l'IGN (fond de carte).</p>
+        </div>
+      </section>
+
+      <div id="results" class="hidden">
+        <div class="kpis" id="kpis"></div>
+        <div class="toolbar">
+          <fieldset class="fr-segmented fr-segmented--sm" id="views">
+            <legend class="fr-segmented__legend fr-sr-only">Vue des résultats</legend>
+            <div class="fr-segmented__elements">
+              <div class="fr-segmented__element"><input value="carte" checked type="radio" id="v-carte" name="vue"><label class="fr-label" for="v-carte">Carte</label></div>
+              <div class="fr-segmented__element"><input value="liste" type="radio" id="v-liste" name="vue"><label class="fr-label" for="v-liste">Projets</label></div>
+              <div class="fr-segmented__element"><input value="synthese" type="radio" id="v-synthese" name="vue"><label class="fr-label" for="v-synthese">Synthèse</label></div>
+              <div class="fr-segmented__element"><input value="json" type="radio" id="v-json" name="vue"><label class="fr-label" for="v-json">Réponse JSON</label></div>
+            </div>
+          </fieldset>
+          <p class="status" id="status" aria-live="polite"></p>
+          <div class="spacer"></div>
+          <ul class="fr-btns-group fr-btns-group--inline fr-btns-group--sm toolbar-btns">
+            <li><button class="fr-btn fr-btn--secondary" type="button" id="next" disabled>Page suivante</button></li>
+            <li><button class="fr-btn fr-btn--secondary" type="button" id="all" disabled>Tout charger</button></li>
+          </ul>
+        </div>
+
+        <section id="view-carte" class="map-wrap" aria-label="Carte des projets">
+          <div id="map" class="panel"></div>
+          <div class="map-legend hidden" id="map-legend"></div>
+          <p class="fr-hint-text map-note" id="map-note"></p>
+        </section>
+        <section id="view-liste" class="hidden" aria-label="Projets">
+          <div id="filter-chip"></div>
+          <div class="cards" id="cards"></div>
+        </section>
+        <section id="view-synthese" class="hidden" aria-label="Synthèse">
+          <div class="charts" id="charts"></div>
+        </section>
+        <section id="view-json" class="hidden" aria-label="Réponse JSON">
+          <pre class="json" id="json"></pre>
+        </section>
+      </div>
+      <div id="err" class="fr-alert fr-alert--error fr-alert--sm hidden" role="alert"><p id="err-text"></p></div>
+    </main>
+  </div>
+
+  <dialog id="drawer" class="drawer" aria-labelledby="drawer-title">
+    <header class="drawer__head">
+      <p class="drawer__meta" id="drawer-meta"></p>
+      <h2 class="drawer__title" id="drawer-title"></h2>
+      <button class="fr-btn fr-btn--sm fr-btn--tertiary-no-outline drawer__close" type="button" id="drawer-close">Fermer</button>
+    </header>
+    <div class="drawer__body" id="drawer-body"></div>
+  </dialog>
+
+  <footer class="fr-footer" role="contentinfo">
+    <div class="fr-container">
+      <div class="fr-footer__body">
+        <div class="fr-footer__brand"><p class="fr-logo">République<br>Française</p></div>
+        <div class="fr-footer__content">
+          <p class="fr-footer__content-desc">Bac à sable de la consultation v2 de l'API Projets Collectivités. Page statique : elle ne contient aucune donnée et n'affiche que ce que la clé du visiteur permet de lire.</p>
+          <ul class="fr-footer__content-list">
+            <li class="fr-footer__content-item"><a class="fr-footer__content-link" href="https://github.com/betagouv/api-projets-collectivites-bac-a-sable" target="_blank" rel="noopener noreferrer">Code source</a></li>
+            <li class="fr-footer__content-item"><a class="fr-footer__content-link" href="https://beta.gouv.fr" target="_blank" rel="noopener noreferrer">beta.gouv.fr</a></li>
+            <li class="fr-footer__content-item"><a class="fr-footer__content-link" href="https://www.data.gouv.fr" target="_blank" rel="noopener noreferrer">data.gouv.fr</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="fr-footer__bottom">
+        <ul class="fr-footer__bottom-list">
+          <li class="fr-footer__bottom-item"><span class="fr-footer__bottom-link">Accessibilité : non conforme (audit non réalisé)</span></li>
+        </ul>
+        <div class="fr-footer__bottom-copy">
+          <p>Sauf mention contraire, le code de cette page est sous licence Apache 2.0. Fond de carte : Plan IGN, Géoplateforme.</p>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="assets/app.js"></script>
+</body>
+</html>
