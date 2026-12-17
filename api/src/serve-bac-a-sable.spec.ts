@@ -30,8 +30,8 @@ describe("bacASableRouter", () => {
   });
 
   it("keeps the query string when it redirects", async () => {
-    const res = await request(app).get(`${BAC_A_SABLE_PATH}?a=1`);
-    expect(res.headers.location).toBe(`${BAC_A_SABLE_PATH}/?a=1`);
+    const res = await request(app).get(`${BAC_A_SABLE_PATH}?a=1&b=2?c=3`);
+    expect(res.headers.location).toBe(`${BAC_A_SABLE_PATH}/?a=1&b=2?c=3`);
   });
 
   it("serves the page unindexed, with no CSP header but frame-ancestors", async () => {
