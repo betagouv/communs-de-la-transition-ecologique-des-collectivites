@@ -8,6 +8,7 @@ import { serveStatisticsDashboard } from "@/serve-statistics-dashboard";
 import { serveBackOffice } from "@/serve-back-office";
 import { serveRessources } from "@/serve-ressources";
 import { serveLogos } from "@/serve-logos";
+import { serveBacASable } from "@/serve-bac-a-sable";
 import { setupReferentielDoc } from "@/referentiel/referentiel-doc.setup";
 import { setupOpendataDoc } from "@/plans-fiches/opendata-doc.setup";
 import { setupDashboardTeDoc } from "@/dashboard-te/dashboard-te-doc.setup";
@@ -47,6 +48,7 @@ async function bootstrap() {
   serveBackOffice(app);
   serveRessources(app);
   serveLogos(app);
+  serveBacASable(app);
   serveLandingPages(app);
 
   await app.listen(process.env.PORT ?? 3000);
