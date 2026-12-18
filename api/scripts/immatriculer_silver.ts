@@ -20,6 +20,11 @@ import { generateNumero } from "@/registre/projets-operationnels.service";
 
 const BATCH_SIZE = 1000;
 
+// Attempts per batch when a generated numero is already taken. A collision is rare (about 1 in
+// 3.5 * 10^13 per numero and per existing immatriculation), so a second attempt nearly always
+// succeeds.
+const MAX_TENTATIVES = 3;
+
 interface SilverProjetOperationnel extends Record<string, unknown> {
   identifiant_externe: string;
   source: string;
@@ -47,24 +52,39 @@ async function immatriculerProjetsSansDoublons(db: NodePgDatabase): Promise<numb
       return total;
     }
 
-    // One numero per row: the last batch can be smaller than BATCH_SIZE.
-    const projets = rows.map((silverProjetOperationnel) => ({ ...silverProjetOperationnel, numero: generateNumero() }));
-    await db.transaction(async (tx) => {
-      await tx.insert(registreImmatriculations).values(
-        projets.map(({ numero, identifiant_externe, source }) => ({
-          numero,
-          identifiantExterne: identifiant_externe,
-          source,
-        })),
-      );
-      await tx.insert(registreImmatriculationToSilverProjetsOperationnels).values(
-        projets.map(({ numero, identifiant_externe, source }) => ({
-          immatriculationNumero: numero,
-          silverProjetsOperationnelsIdentifiantExterne: identifiant_externe,
-          silverProjetsOperationnelsSource: source,
-        })),
-      );
-    });
+    // A generated numero can already exist, or be generated twice in the same batch: the
+    // transaction is then rolled back, and the batch is retried with new numeros.
+    for (let tentative = 1; ; tentative++) {
+      try {
+        // One numero per row: the last batch can be smaller than BATCH_SIZE.
+        const projets = rows.map((silverProjetOperationnel) => ({
+          ...silverProjetOperationnel,
+          numero: generateNumero(),
+        }));
+        await db.transaction(async (tx) => {
+          await tx.insert(registreImmatriculations).values(
+            projets.map(({ numero, identifiant_externe, source }) => ({
+              numero,
+              identifiantExterne: identifiant_externe,
+              source,
+            })),
+          );
+          await tx.insert(registreImmatriculationToSilverProjetsOperationnels).values(
+            projets.map(({ numero, identifiant_externe, source }) => ({
+              immatriculationNumero: numero,
+              silverProjetsOperationnelsIdentifiantExterne: identifiant_externe,
+              silverProjetsOperationnelsSource: source,
+            })),
+          );
+        });
+        break;
+      } catch (error) {
+        if (tentative >= MAX_TENTATIVES) {
+          throw error;
+        }
+        console.warn(`Numéro déjà attribué, nouvelle tentative (${tentative + 1}/${MAX_TENTATIVES})`);
+      }
+    }
 
     const count = rows.length;
     if (count === 0) {
