@@ -17,14 +17,14 @@ describe("MEC décisions lien projet-plan (e2e)", () => {
     await global.testDbService.cleanDatabase();
   });
 
-  it("records a confirmed link between the MEC projet and the TeT plan", async () => {
+  it("records a proposed link between the MEC projet and the TeT plan", async () => {
     const response = await post({ projetId: "mec-projet-1", planTetExternalId: "tet-plan-1" });
 
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({
       projetId: "mec-projet-1",
       planTetExternalId: "tet-plan-1",
-      statut: "Confirmé",
+      statut: "Proposé",
       recuLe: expect.any(String),
       modifieLe: expect.any(String),
     });
@@ -74,7 +74,7 @@ describe("MEC décisions lien projet-plan (e2e)", () => {
     await post({ projetId: "mec-projet-1", planTetExternalId: "tet-plan-1" });
 
     const [row] = await liens();
-    expect(row.statut).toBe("Confirmé");
+    expect(row.statut).toBe("Proposé");
     expect(row.supprimeLe).toBeNull();
   });
 
