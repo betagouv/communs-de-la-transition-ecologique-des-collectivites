@@ -1,4 +1,4 @@
-import { foreignKey, index, pgSchema, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { foreignKey, index, pgSchema, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { uuidv7 } from "uuidv7";
 
 // ============================================================
@@ -102,6 +102,33 @@ export const registreImmatriculationToSilverProjetsOperationnels = registreSchem
     uniqueIndex("idx_immatriculation_to_silver_source_identifiant_externe").on(
       t.silverProjetsOperationnelsSource,
       t.silverProjetsOperationnelsIdentifiantExterne,
+    ),
+  ],
+);
+
+// Link between a projet and a plan (e.g. a MEC projet and a TeT plan), each identified by its
+// source and identifiant externe. There is a single row per projet-plan couple (migration 0067).
+export const registreLiensProjetsPlans = registreSchema.table(
+  "liens_projets_plans",
+  {
+    projetSource: text("projet_source").notNull(),
+    projetIdentifiantExterne: text("projet_identifiant_externe").notNull(),
+    planSource: text("plan_source").notNull(),
+    planIdentifiantExterne: text("plan_identifiant_externe").notNull(),
+    // Proposé, Confirmé, Infirmé or Supprimé.
+    statut: text("statut").notNull(),
+    recuLe: timestamp("recu_le", { withTimezone: true }).notNull(),
+    modifieLe: timestamp("modifie_le", { withTimezone: true }).notNull(),
+    // Soft delete: the row is kept.
+    supprimeLe: timestamp("supprime_le", { withTimezone: true }),
+  },
+  (t) => [
+    // Named explicitly: Postgres's default name would exceed its 63-character limit.
+    unique("liens_projets_plans_projet_plan_unique").on(
+      t.projetSource,
+      t.projetIdentifiantExterne,
+      t.planSource,
+      t.planIdentifiantExterne,
     ),
   ],
 );
