@@ -226,6 +226,7 @@ async function immatriculerPairesCandidates(db: NodePgDatabase): Promise<number>
   // Numeros of the clusters already processed: every projet of such a cluster has been handled.
   const numerosDejaTraites = new Set<string>();
   let total = 0;
+  let totalFusions = 0;
 
   for (const [index, paireCandidate] of pairesCandidates.entries()) {
     const projetIdCourant: ProjetId = {
@@ -245,7 +246,8 @@ async function immatriculerPairesCandidates(db: NodePgDatabase): Promise<number>
     ];
 
     if (numerosDuCluster.length > 1) {
-      fusionNecessaire(numerosDuCluster);
+      // fusionNecessaire(numerosDuCluster);
+      totalFusions++;
     } else if (numerosDuCluster.length === 1) {
       // Links every projet of the cluster that is not immatriculé yet to the cluster's numero.
       const [numero] = numerosDuCluster;
@@ -287,6 +289,7 @@ async function immatriculerPairesCandidates(db: NodePgDatabase): Promise<number>
     // Progress, every 1000 paires read, whether or not they led to a write.
     if ((index + 1) % 1000 === 0) {
       console.log(`${index + 1} paires candidates traitées, ${total} clusters immatriculés`);
+      console.log(`${index + 1} paires candidates traitées, ${totalFusions} clusters à fusionner`);
     }
   }
 
