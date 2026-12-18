@@ -9,7 +9,7 @@
 // Usage : pnpm immatriculer_silver (DATABASE_URL lu dans l'environnement ou dans .env)
 
 import "dotenv/config";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { drizzle, NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import {
@@ -152,25 +152,30 @@ function cleProjet({ identifiantExterne, source }: ProjetId): string {
   return `${source}\u0000${identifiantExterne}`;
 }
 
-// Merges the numeros of a cluster into the first one: each other numero is marked as replaced by
-// it, and its silver projets are moved to it. One transaction per merged numero.
-async function fusionNecessaire(db: NodePgDatabase, numeros: string[]): Promise<void> {
-  // Destructured rather than shifted, so that the caller's array keeps every numero.
-  const [keptNumero, ...mergedNumeros] = numeros;
+// Merges the numeros of a cluster into the oldest one: each other numero is marked as replaced by
+// it, and its silver projets are moved to it, all in a single transaction.
+async function fusionnerNumeros(db: NodePgDatabase, numeros: string[]): Promise<void> {
+  // Oldest first. Immatriculations inserted in the same batch share their created_at: the numero
+  // breaks the tie, so that the same numero is kept on every run.
+  const orderedNumeros = await db
+    .select({ numero: registreImmatriculations.numero })
+    .from(registreImmatriculations)
+    .where(inArray(registreImmatriculations.numero, numeros))
+    .orderBy(asc(registreImmatriculations.createdAt), asc(registreImmatriculations.numero));
+  const [keptNumero, ...mergedNumeros] = orderedNumeros.map(({ numero }) => numero);
+
   console.log(`Fusion des numéros ${mergedNumeros.join(", ")} dans ${keptNumero}`);
 
-  for (const mergedNumero of mergedNumeros) {
-    await db.transaction(async (tx) => {
-      await tx
-        .update(registreImmatriculations)
-        .set({ remplacePar: keptNumero })
-        .where(eq(registreImmatriculations.numero, mergedNumero));
-      await tx
-        .update(registreImmatriculationToSilverProjetsOperationnels)
-        .set({ immatriculationNumero: keptNumero })
-        .where(eq(registreImmatriculationToSilverProjetsOperationnels.immatriculationNumero, mergedNumero));
-    });
-  }
+  await db.transaction(async (tx) => {
+    await tx
+      .update(registreImmatriculations)
+      .set({ remplacePar: keptNumero })
+      .where(inArray(registreImmatriculations.numero, mergedNumeros));
+    await tx
+      .update(registreImmatriculationToSilverProjetsOperationnels)
+      .set({ immatriculationNumero: keptNumero })
+      .where(inArray(registreImmatriculationToSilverProjetsOperationnels.immatriculationNumero, mergedNumeros));
+  });
 }
 
 // Every projet that appears in a paire candidate with a score of 1 together with the given one,
@@ -263,7 +268,7 @@ async function immatriculerPairesCandidates(db: NodePgDatabase): Promise<number>
     ];
 
     if (numerosDuCluster.length > 1) {
-      await fusionNecessaire(db, numerosDuCluster);
+      await fusionnerNumeros(db, numerosDuCluster);
       totalFusions++;
     } else if (numerosDuCluster.length === 1) {
       // Links every projet of the cluster that is not immatriculé yet to the cluster's numero.
