@@ -152,8 +152,25 @@ function cleProjet({ identifiantExterne, source }: ProjetId): string {
   return `${source}\u0000${identifiantExterne}`;
 }
 
-function fusionNecessaire(numeros: string[]): void {
-  console.log(`Besoin de fusionner les numéros ${numeros.join(", ")}`);
+// Merges the numeros of a cluster into the first one: each other numero is marked as replaced by
+// it, and its silver projets are moved to it. One transaction per merged numero.
+async function fusionNecessaire(db: NodePgDatabase, numeros: string[]): Promise<void> {
+  // Destructured rather than shifted, so that the caller's array keeps every numero.
+  const [keptNumero, ...mergedNumeros] = numeros;
+  console.log(`Fusion des numéros ${mergedNumeros.join(", ")} dans ${keptNumero}`);
+
+  for (const mergedNumero of mergedNumeros) {
+    await db.transaction(async (tx) => {
+      await tx
+        .update(registreImmatriculations)
+        .set({ remplacePar: keptNumero })
+        .where(eq(registreImmatriculations.numero, mergedNumero));
+      await tx
+        .update(registreImmatriculationToSilverProjetsOperationnels)
+        .set({ immatriculationNumero: keptNumero })
+        .where(eq(registreImmatriculationToSilverProjetsOperationnels.immatriculationNumero, mergedNumero));
+    });
+  }
 }
 
 // Every projet that appears in a paire candidate with a score of 1 together with the given one,
@@ -246,7 +263,7 @@ async function immatriculerPairesCandidates(db: NodePgDatabase): Promise<number>
     ];
 
     if (numerosDuCluster.length > 1) {
-      // fusionNecessaire(numerosDuCluster);
+      await fusionNecessaire(db, numerosDuCluster);
       totalFusions++;
     } else if (numerosDuCluster.length === 1) {
       // Links every projet of the cluster that is not immatriculé yet to the cluster's numero.

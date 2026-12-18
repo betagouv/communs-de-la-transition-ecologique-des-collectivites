@@ -30,8 +30,19 @@ export const registreImmatriculations = registreSchema.table(
     // Where the immatriculation comes from: the name of the API client for the API.
     source: text("source").notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
+    // Numero that replaces this one after a merge; null while it has not been merged.
+    remplacePar: text("remplace_par"),
   },
-  (t) => [uniqueIndex("idx_immatriculations_numero_identifiant_externe").on(t.numero, t.identifiantExterne)],
+  (t) => [
+    uniqueIndex("idx_immatriculations_numero_identifiant_externe").on(t.numero, t.identifiantExterne),
+    // Self-reference declared here rather than with .references(), which can't point to its own table.
+    foreignKey({
+      name: "immatriculations_remplace_par_fk",
+      columns: [t.remplacePar],
+      foreignColumns: [t.numero],
+    }),
+    index("idx_immatriculations_remplace_par").on(t.remplacePar),
+  ],
 );
 
 export const registreProjectUpdates = registreSchema.table(
